@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="ru" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Покровка.Театр — Афиша и билеты</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            display: ['Onder', 'Unbounded', 'sans-serif'],
+            sans: ['Cygre', 'Inter', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
+          },
+          colors: {
+            obsidian: '#08080A',
+            surface: '#121216',
+            brand: '#AD283C',
+            brandHover: '#C22F45',
+            cream: '#FBF6F0',
+            rating: '#3CCC25',
+          }
+        }
+      }
+    };
+  </script>
+  <link rel="stylesheet" href="./styles/main.css" />
+</head>
+<body class="bg-obsidian text-cream min-h-screen antialiased selection:bg-[#AD283C]/40">
+  <div id="app" class="max-w-[480px] mx-auto min-h-screen flex flex-col pb-10 relative">
+
+    <!-- ШАПКА КАТАЛОГА -->
+    <header id="catalog-header" class="px-4 pt-5 pb-3 border-b border-white/[0.07] bg-obsidian/95 backdrop-blur-md sticky top-0 z-30">
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="inline-block w-2 h-2 rounded-full bg-[#AD283C] shadow-[0_0_10px_#AD283C]"></span>
+            <h1 class="font-display text-sm font-semibold tracking-[0.06em] uppercase text-cream">Покровка.Театр</h1>
+          </div>
+          <p class="text-[11px] text-zinc-400 mt-0.5">Первый по классике • Прямые билеты «Мосбилет»</p>
+        </div>
+        <span class="text-[10px] font-medium px-2 py-1 rounded-full bg-white/[0.06] text-zinc-300 border border-white/[0.08] whitespace-nowrap">
+          Москва
+        </span>
+      </div>
+
+      <!-- Фильтры -->
+      <div class="mt-3.5 space-y-2">
+        <div class="flex items-center gap-1.5 bg-surface p-1 rounded-xl border border-white/[0.07]" role="group" aria-label="Фильтр по сцене">
+          <button type="button" data-stage="all" class="stage-btn flex-1 text-xs font-medium py-1.5 px-2 rounded-lg transition-all">Все сцены</button>
+          <button type="button" data-stage="main" class="stage-btn flex-1 text-xs font-medium py-1.5 px-2 rounded-lg transition-all">Основная</button>
+          <button type="button" data-stage="small" class="stage-btn flex-1 text-xs font-medium py-1.5 px-2 rounded-lg transition-all">Малая</button>
+        </div>
+
+        <div class="flex items-center gap-1.5" role="group" aria-label="Фильтр по возрасту">
+          <button type="button" data-age="all" class="age-btn text-xs font-medium py-1.5 px-3 rounded-full border transition-all">Все</button>
+          <button type="button" data-age="adult" class="age-btn text-xs font-medium py-1.5 px-3 rounded-full border transition-all">Взрослые</button>
+          <button type="button" data-age="kids" class="age-btn text-xs font-medium py-1.5 px-3 rounded-full border transition-all">Детские</button>
+        </div>
+
+        <div class="flex items-center gap-2 pt-0.5">
+          <button type="button" id="toggle-pushka" class="inline-flex items-center gap-1.5 text-[11px] font-medium py-1.5 px-3 rounded-full border transition-all whitespace-nowrap">
+            <span>🏛</span> Пушкинская карта
+          </button>
+          <button type="button" id="toggle-soldout" class="text-[11px] font-medium py-1.5 px-3 rounded-full border transition-all whitespace-nowrap">
+            Без Sold Out
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- ШАПКА КАРТОЧКИ СПЕКТАКЛЯ -->
+    <header id="detail-header" class="hidden px-4 py-3 border-b border-white/[0.07] bg-obsidian/95 backdrop-blur-md sticky top-0 z-30">
+      <div class="flex items-center justify-between gap-3">
+        <button type="button" id="btn-back-catalog" class="inline-flex items-center gap-1.5 text-sm font-medium text-cream hover:text-white active:scale-95 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+          Афиша
+        </button>
+        <button type="button" id="btn-share-deeplink" class="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-full bg-white/[0.07] hover:bg-white/[0.12] text-cream border border-white/10 active:scale-95 transition">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z"/></svg>
+          Диплинк
+        </button>
+      </div>
+    </header>
+
+    <!-- КАТАЛОГ -->
+    <main id="catalog-view" class="px-4 pt-4 flex-1 fade-in">
+      <div class="flex items-center justify-between mb-3">
+        <p id="catalog-count" class="text-xs text-zinc-400">Загрузка репертуара...</p>
+        <span class="text-[11px] text-zinc-500">Дек 2026 — Янв 2027</span>
+      </div>
+      <div id="shows-list" class="space-y-4"></div>
+
+      <div id="empty-state" class="hidden text-center py-14 px-4 bg-surface rounded-2xl border border-white/[0.07] mt-2">
+        <p class="text-sm font-medium text-cream">По выбранным фильтрам показов нет</p>
+        <p class="text-xs text-zinc-500 mt-1">Попробуйте изменить сцену, возраст или фильтр Пушкинской карты</p>
+        <button type="button" id="btn-reset-filters" class="mt-4 text-xs font-semibold px-4 py-2 rounded-xl bg-[#AD283C] hover:bg-[#C22F45] text-white transition">
+          Сбросить фильтры
+        </button>
+      </div>
+    </main>
+
+    <!-- КАРТОЧКА СПЕКТАКЛЯ -->
+    <main id="detail-view" class="hidden flex-1 fade-in">
+      <div id="detail-content"></div>
+    </main>
+
+    <!-- ФУТЕР (без входа в админку) -->
+    <footer class="px-4 pt-8 pb-4 text-center text-[11px] text-zinc-500">
+      <p>«Покровка.Театр» • Москва, ул. Покровка, 50/2</p>
+      <p class="mt-1 text-zinc-600">Прямая покупка билетов через официальный сервис «Мосбилет»</p>
+    </footer>
+  </div>
+
+  <!-- ТОСТ-УВЕДОМЛЕНИЕ -->
+  <div id="toast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-full bg-zinc-900/95 border border-white/15 text-xs font-medium text-cream shadow-xl whitespace-nowrap"></div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
