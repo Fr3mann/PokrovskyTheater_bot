@@ -14,6 +14,7 @@ export class AppViewModel {
     this.state = {
       view: 'catalog',       // 'catalog' | 'detail'
       activeShowId: null,
+      activeShowEntryPoint: null,
       stageFilter: 'all',    // 'all' | 'main' | 'small'
       ageFilter: 'all',      // 'all' | 'adult' | 'kids'
       pushkaOnly: false,
@@ -102,15 +103,16 @@ export class AppViewModel {
     this._notify();
   }
 
-  openShow(showId) {
+  openShow(showId, entryPoint = 'catalog') {
     const show = this.model.getShowById(showId);
     if (!show) return;
     this.tg.haptic('light');
     this.state.view = 'detail';
     this.state.activeShowId = showId;
+    this.state.activeShowEntryPoint = entryPoint;
     this.state.activeMonth = 'all';
     this.tg.setBackButtonVisible(true);
-    this.analytics.track('view_show', { show_id: showId });
+    this.analytics.track('view_show', { show_id: showId, entry_point: entryPoint });
     this._notify();
   }
 
@@ -118,6 +120,7 @@ export class AppViewModel {
     this.tg.haptic('light');
     this.state.view = 'catalog';
     this.state.activeShowId = null;
+    this.state.activeShowEntryPoint = null;
     this.tg.setBackButtonVisible(false);
     this._notify();
   }
@@ -143,8 +146,7 @@ export class AppViewModel {
     this.analytics.track('click_buy_ticket', {
       show_id: show.id,
       session_id: session.id,
-      date: session.dateLabel,
-      url: finalUrl,
+      entry_point: this.state.activeShowEntryPoint,
     });
 
     return this.tg.openExternalLink(finalUrl);

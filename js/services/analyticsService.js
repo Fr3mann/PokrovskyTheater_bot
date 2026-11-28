@@ -1,16 +1,21 @@
 import { CONFIG } from '../config.js';
 
 /**
- * Сервис сквозной аналитики и формирования UTM-ссылок для «Мосбилета».
+ * События визита и формирование UTM-ссылок для «Мосбилета».
  */
 export class AnalyticsService {
   constructor() {
-    this.events = [];
+    this.visitId = Array.from(
+      crypto.getRandomValues(new Uint8Array(16)),
+      (byte) => byte.toString(16).padStart(2, '0'),
+    ).join('');
     this.campaignOverride = null;
   }
 
   setCampaign(campaign) {
-    if (campaign) this.campaignOverride = campaign;
+    if (/^[a-zA-Z0-9_-]{1,128}$/.test(campaign || '')) {
+      this.campaignOverride = campaign;
+    }
   }
 
   buildMosbiletUrl(baseUrl, showId, sessionId) {
@@ -24,18 +29,31 @@ export class AnalyticsService {
     return `${baseUrl}${sep}${params.toString()}`;
   }
 
-  track(eventName, payload = {}) {
+  track(event, { show_id = null, session_id = null, entry_point } = {}) {
     const entry = {
-      event: eventName,
-      ts: new Date().toISOString(),
-      ...payload,
+      event,
+      created_at: new Date().toISOString(),
+      visit_id: this.visitId,
+      show_id,
+      session_id,
+      campaign: this.campaignOverride,
+      entry_point,
     };
-    this.events.push(entry);
+
+    if (CONFIG.ANALYTICS_URL) {
+      // Событие отправляется параллельно с переходом к билетам.
+      void fetch(CONFIG.ANALYTICS_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(entry),
+        keepalive: true,
+      }).catch(() => {});
+    }
 
     // Отправка в Яндекс.Метрику сработает только если явно задан тестовый/боевой METRIKA_ID
     if (CONFIG.METRIKA_ID && typeof window.ym === 'function') {
       try {
-        window.ym(CONFIG.METRIKA_ID, 'reachGoal', eventName, payload);
+        window.ym(CONFIG.METRIKA_ID, 'reachGoal', event, entry);
       } catch (_) {}
     }
   }

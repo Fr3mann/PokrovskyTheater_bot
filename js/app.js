@@ -11,6 +11,9 @@ async function bootstrap() {
   const telegramService = new TelegramService();
   const analyticsService = new AnalyticsService();
   const repertoireService = new RepertoireService();
+  const { slug, campaign } = telegramService.getStartParam();
+  analyticsService.setCampaign(campaign);
+  analyticsService.track('app_open', { entry_point: slug ? 'deeplink' : 'unknown' });
 
   // 2. Model
   const shows = await repertoireService.loadShows();
@@ -39,13 +42,8 @@ async function bootstrap() {
     }
   });
 
-  const { slug, campaign } = telegramService.getStartParam();
-  if (campaign) {
-    analyticsService.setCampaign(campaign);
-  }
-
   if (slug && model.getShowById(slug)) {
-    viewModel.openShow(slug);
+    viewModel.openShow(slug, 'deeplink');
   } else {
     catalogView.render(viewModel.getSnapshot());
   }
