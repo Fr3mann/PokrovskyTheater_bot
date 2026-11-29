@@ -7,3 +7,8 @@
 *.JPEG
 *.webp
 *.WEBP
+
+# Изображения, которые использует витрина
+!assets/brand/pokrovka.svg
+!assets/posters/*.webp
+!assets/posters/karenina-portrait.jpg

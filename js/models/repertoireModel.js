@@ -1,13 +1,4 @@
-export const MONTH_ORDER = [
-  'jan', 'feb', 'mar', 'apr', 'may', 'jun',
-  'jul', 'aug', 'sep', 'oct', 'nov', 'dec',
-];
-
-export const MONTH_NAMES_RU = {
-  jan: 'Янв', feb: 'Фев', mar: 'Мар', apr: 'Апр',
-  may: 'Май', jun: 'Июн', jul: 'Июл', aug: 'Авг',
-  sep: 'Сен', oct: 'Окт', nov: 'Ноя', dec: 'Дек',
-};
+import { sessionDayKey } from './schedule.js?v=3';
 
 /**
  * Model: доменные сущности и бизнес-правила репертуара.
@@ -27,7 +18,10 @@ export class RepertoireModel {
   }
 
   getShowById(id) {
-    return this._shows.find((show) => show.id === id) || null;
+    if (!id) return null;
+    return this._shows.find((show) => show.id === id)
+      ?? this._shows.find((show) => show.legacyId === id)
+      ?? null;
   }
 
   /**
@@ -35,49 +29,35 @@ export class RepertoireModel {
    * - отменённые показы (canceled) всегда скрыты;
    * - sold_out скрываются при активном флаге hideSoldOut.
    */
-  getVisibleSessions(show, { hideSoldOut = false, month = 'all' } = {}) {
+  getVisibleSessions(show, { hideSoldOut = false, month = 'all', day = null } = {}) {
     if (!show || !Array.isArray(show.sessions)) return [];
     return show.sessions.filter((session) => {
       if (session.status === 'canceled') return false;
       if (hideSoldOut && session.status === 'sold_out') return false;
       if (month !== 'all' && session.month !== month) return false;
-      return true;
+      return !day || sessionDayKey(session) === day;
     });
   }
 
   /**
-   * Фильтрация каталога по сцене, Пушкинской карте и наличию билетов.
+   * Фильтрация каталога по сцене, возрасту, Пушкинской карте и наличию билетов.
    */
-  filterShows({ stage = 'all', pushkaOnly = false, hideSoldOut = false } = {}) {
+  filterShows({ stage = 'all', age = 'all', pushkaOnly = false, hideSoldOut = false, month = 'all', day = null, query = '' } = {}) {
+    const words = searchKey(query).split(/\s+/).filter(Boolean);
     return this._shows.filter((show) => {
       if (stage !== 'all' && show.stage !== stage) return false;
+      if (age !== 'all' && show.ageGroup !== age) return false;
       if (pushkaOnly && !show.pushkinCard) return false;
-      if (hideSoldOut) {
-        const hasAvailable = show.sessions.some((s) => s.status === 'available');
-        if (!hasAvailable) return false;
+      if (words.length) {
+        const title = searchKey(show.title);
+        if (!words.every((word) => title.includes(word))) return false;
       }
+      const sessions = this.getVisibleSessions(show, { month, hideSoldOut, day });
+      if (hideSoldOut || month !== 'all' || day) return sessions.length > 0;
       return true;
     });
   }
-
-  /**
-   * Месяцы, реально присутствующие в сеансах всех спектаклей
-   * (для подписи периода и фильтра по месяцам).
-   */
-  getAvailableMonths() {
-    const seen = new Map();
-    this._shows.forEach((show) => {
-      (show.sessions || []).forEach((session) => {
-        if (!session.month) return;
-        const key = `${session.year || ''}-${session.month}`;
-        if (!seen.has(key)) {
-          seen.set(key, { month: session.month, year: session.year || null });
-        }
-      });
-    });
-    return [...seen.values()].sort((a, b) =>
-      (a.year || 0) - (b.year || 0)
-      || MONTH_ORDER.indexOf(a.month) - MONTH_ORDER.indexOf(b.month)
-    );
-  }
+}
+function searchKey(value) {
+  return String(value ?? '').trim().toLocaleLowerCase('ru').replace(/ё/g, 'е');
 }
