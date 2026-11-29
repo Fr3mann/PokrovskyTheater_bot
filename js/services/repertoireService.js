@@ -1,4 +1,4 @@
-import { CONFIG } from '../config.js?v=3';
+import { CONFIG } from '../config.js?v=5';
 import { prepareSessions } from '../models/schedule.js?v=3';
 import { castNameKey, theaterCast } from '../models/theaterCast.js?v=2';
 
@@ -281,7 +281,8 @@ function normalizeApiShow(show) {
     ageGroup: local?.ageGroup ?? (parseInt(show.ageRating, 10) <= 6 ? 'kids' : 'adult'),
     genre: local?.genre,
     duration: local?.duration,
-    productionTeam: local?.productionTeam,
+    productionTeam: show.author === undefined && show.director === undefined
+      ? local?.productionTeam : undefined,
     imageFallback: local?.imageFallback,
     portrait: local?.portrait,
     tags: show.isPremiere ? local?.tags ?? ['важный'] : [],

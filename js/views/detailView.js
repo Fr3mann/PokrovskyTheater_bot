@@ -1,6 +1,6 @@
-import { escapeHtml, fitShowTitles, isImportant, monthCaption, sessionDate, showFacts, ticketStatus } from './showPresentation.js?v=10';
+import { escapeHtml, fitShowTitles, isImportant, monthCaption, sessionDate, showFacts, ticketStatus } from './showPresentation.js?v=11';
 
-import { uniqueCast } from './castPortraits.js?v=3';
+import { uniqueCast } from './castPortraits.js?v=4';
 import { CastCarousel } from './castCarousel.js?v=2';
 
 const STAGE_LIGHT_ORIGINS = [
@@ -63,6 +63,7 @@ export class DetailView {
     this.renderedShowId = null;
     this.renderedMonth = null;
     this.renderedDay = null;
+    this.renderedHideSoldOut = null;
     this.stageFrame = null;
     this.closingScene = null;
     this.castCarousel = null;
@@ -142,6 +143,12 @@ export class DetailView {
       if (month) {
         this.vm.setActiveMonth(month.dataset.month);
         this.contentEl.querySelector('[data-month][aria-pressed="true"]')?.focus({ preventScroll: true });
+        return;
+      }
+
+      if (event.target.closest('[data-reset-schedule]')) {
+        this.vm.resetScheduleFilters();
+        document.getElementById('show-schedule').focus({ preventScroll: true });
         return;
       }
 
@@ -321,7 +328,8 @@ export class DetailView {
     }
 
     if (!changedView && this.renderedShowId === show.id) {
-      if (this.renderedMonth !== snapshot.activeMonth || this.renderedDay !== snapshot.activeDay) this.updateSchedule(snapshot);
+      if (this.renderedMonth !== snapshot.activeMonth || this.renderedDay !== snapshot.activeDay
+        || this.renderedHideSoldOut !== snapshot.activeHideSoldOut) this.updateSchedule(snapshot);
       return;
     }
 
@@ -330,14 +338,18 @@ export class DetailView {
     this.castCarousel = null;
     this.renderedShowId = show.id;
     this.readingObserver?.disconnect();
-    const next = snapshot.activeDay || snapshot.activeMonth !== 'all'
-      ? snapshot.activeShowSessions[0] : snapshot.getCardSessions(show)[0];
+    const next = snapshot.nextShowSession;
     const nextDate = next ? sessionDate(next) : null;
     const nextUrl = next ? snapshot.getTicketUrl(show.id, next) : null;
     const cast = uniqueCast(show.cast);
 
     const art = show.portrait || show.image;
     const summary = show.description || show.shortHook;
+    const duration = show.duration?.trim();
+    const facts = [showFacts(show), show.stageLabel].filter(Boolean).join(' · ');
+    const badge = show.pushkinCard
+      ? show.badgeText?.replace(/(?<![\p{L}\p{N}])пушкинская\s+карта(?![\p{L}\p{N}])/giu, '').replace(/^[\s·,|—–]+|[\s·,|—–]+$/gu, '')
+      : show.badgeText?.trim();
     const fallbackIndex = Array.from(String(show.id)).reduce((sum, letter) => sum + letter.codePointAt(0), 0);
     const [, origin] = STAGE_LIGHT_ORIGINS.find(([id]) => id === show.id || id === show.legacyId)
       ?? STAGE_LIGHT_ORIGINS[fallbackIndex % STAGE_LIGHT_ORIGINS.length];
@@ -349,7 +361,7 @@ export class DetailView {
       if (show.author) team.push({ role: 'Автор', name: show.author });
       if (show.director) team.push({ role: 'Режиссёр', name: show.director });
     }
-    const hasDates = Boolean(snapshot.activeShowMonths.length || snapshot.activeShowSessions.length);
+    const hasDates = Boolean(next);
     this.contentEl.innerHTML = `
       <div class="detail-opening">
         <span class="stage-light" aria-hidden="true"></span>
@@ -358,9 +370,9 @@ export class DetailView {
             <figure class="poster detail-poster">${art ? `<img fetchpriority="high" src="${escapeHtml(art)}"${!show.portrait && show.imageFallback ? ` data-image-fallback="${escapeHtml(show.imageFallback)}"` : ''} alt="" />` : ''}</figure>
           </div>
           <div class="detail-copy">
-            ${show.isPremiere && show.badgeText ? `<p class="premiere">${escapeHtml(show.badgeText)}</p>` : ''}
+            ${badge || show.isPremiere ? `<p class="premiere">${escapeHtml(badge || 'Премьера')}</p>` : ''}
             <h1 class="detail-title" data-fit-title><span>${escapeHtml(show.title)}</span></h1>
-            <p class="show-meta">${escapeHtml(showFacts(show))}</p>
+            ${facts ? `<p class="show-meta">${escapeHtml(facts)}</p>` : ''}
           </div>
         </div>
           <div class="detail-intro">
@@ -370,7 +382,7 @@ export class DetailView {
                 <dd>${nextDate ? escapeHtml([nextDate.date, next?.time].filter(Boolean).join(' · ')) : 'Даты уточняются'}</dd>
                 ${next ? `<dd class="quick-fact-status">${ticketStatus(next, nextUrl)}</dd>` : ''}
               </div>
-              <div><dt>Длительность</dt><dd>${escapeHtml(show.duration || 'Уточняется')}</dd></div>
+              ${duration ? `<div><dt>Длительность</dt><dd>${escapeHtml(duration)}</dd></div>` : ''}
             </dl>
             ${summary ? `<p class="detail-summary">${escapeHtml(summary)}</p>` : ''}
           </div>
@@ -395,12 +407,12 @@ export class DetailView {
                   <button type="button" data-cast-step="1" aria-label="Следующие актёры">→</button>
                 </div>` : ''}
               </div>
-              <ul class="cast-list" tabindex="0" aria-labelledby="cast-title">${cast.map(({ name, role, photo }) => {
+              <ul class="cast-list" tabindex="0" aria-labelledby="cast-title">${cast.map(({ name, role, photo, uploadedPhoto }) => {
                 const initials = name.split(/\s+/).slice(0, 2).map((word) => word[0]).join('');
                 return `<li>
                   <div class="cast-photo" aria-hidden="true">
                     <span>${escapeHtml(initials)}</span>
-                    ${photo ? `<img src="${escapeHtml(photo)}" alt="" width="135" height="180" loading="lazy" decoding="async">` : ''}
+                    ${photo ? `<img${uploadedPhoto ? ' class="cast-photo-uploaded"' : ''} src="${escapeHtml(photo)}" alt="" width="135" height="180" loading="lazy" decoding="async">` : ''}
                   </div>
                   <strong>${escapeHtml(name)}</strong>
                   ${role ? `<span>${escapeHtml(role)}</span>` : ''}
@@ -480,6 +492,7 @@ export class DetailView {
   updateSchedule(snapshot) {
     this.renderedMonth = snapshot.activeMonth;
     this.renderedDay = snapshot.activeDay;
+    this.renderedHideSoldOut = snapshot.activeHideSoldOut;
     const show = snapshot.activeShow;
     const months = snapshot.activeShowMonths.filter((month) => monthCaption(month));
     const repeatsMonth = new Set(months.map((month) => monthCaption(month))).size < months.length;
@@ -492,9 +505,12 @@ export class DetailView {
       </div>` : '';
     const dates = snapshot.activeShowSessions.map((session) =>
       this.renderSession(show, session, snapshot.getTicketUrl(show.id, session))).join('');
+    const emptySchedule = snapshot.nextShowSession
+      ? '<p class="notice">Нет показов для выбранных фильтров.</p><button class="button schedule-reset" type="button" data-reset-schedule>Сбросить фильтры</button>'
+      : '<p class="notice">Даты показов уточняются.</p>';
     document.getElementById('schedule-results').innerHTML = `
         ${monthButtons}
-        ${dates ? `<ul class="session-list">${dates}</ul>` : '<p class="notice">Нет показов для выбранных фильтров.</p>'}
+        ${dates ? `<ul class="session-list">${dates}</ul>` : emptySchedule}
     `;
     this.queueStageLight();
   }

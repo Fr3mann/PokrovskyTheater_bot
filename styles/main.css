@@ -430,6 +430,16 @@ body:has(.calendar-dialog[open]) { overflow: hidden; }
 .card-poster img { object-position: center 42%; }
 .card-copy { position: relative; display: block; padding: 13px 14px 14px; }
 .show-meta { display: block; margin-top: 4px; color: var(--muted); font-size: .82rem; font-weight: 400; }
+.card-hook {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  margin-top: 5px;
+  font-size: .85rem;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
 .show-title, .detail-title { display: block; font-weight: 400; }
 [data-fit-title] {
   min-width: 0;
@@ -916,7 +926,11 @@ body.ticket-is-open { overflow: hidden; }
 }
 
 .detail-hero .detail-title { font-family: Onder, Cygre, sans-serif; font-weight: 400; text-wrap: balance; }
-.detail-hero:not(.detail-hero-portrait) .detail-title { font-size: clamp(25px, 7.4vw, 41px); line-height: 1.28; }
+.detail-hero:not(.detail-hero-portrait) .detail-title {
+  font: 700 clamp(27px, 7.2vw, 42px)/1.2 Cygre, sans-serif;
+  text-transform: uppercase;
+}
+.detail-hero:not(.detail-hero-portrait) .detail-title > span { line-height: 1.25; }
 .detail-opening { position: relative; isolation: isolate; }
 .detail-hero-art {
   position: absolute;
@@ -994,6 +1008,7 @@ body.ticket-is-open { overflow: hidden; }
 .detail-schedule .session-row { background: #222222e8; border-color: transparent; }
 .detail-schedule .session-row:focus-within { border-color: var(--stage-accent); }
 .schedule-filters button { border-color: var(--program-rule); }
+.schedule-reset { margin-top: 10px; }
 .schedule-filters button[aria-pressed="true"] {
   background: var(--stage-accent);
   border-color: var(--stage-accent);
@@ -1209,10 +1224,13 @@ body.ticket-is-open { overflow: hidden; }
   scroll-snap-align: start;
   padding: 0 0 8px;
   line-height: 1.3;
+  overflow-wrap: anywhere;
 }
 .cast-photo {
   position: relative; display: grid; place-items: center;
   aspect-ratio: 3 / 4; margin-bottom: 6px;
+  border-radius: 3px;
+  overflow: hidden;
 }
 .cast-photo::before {
   content: "";
@@ -1225,6 +1243,7 @@ body.ticket-is-open { overflow: hidden; }
 .cast-list .cast-photo span { position: relative; font: 400 28px Cygre, sans-serif; color: var(--paper); }
 .cast-photo:has(img) span { visibility: hidden; }
 .cast-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; object-position: center bottom; }
+.cast-photo .cast-photo-uploaded { object-fit: cover; object-position: center 30%; }
 .team-disclosure { margin-top: 24px; border-radius: 12px; padding-inline: 14px; background: #fbf6f00a; }
 .team-disclosure summary {
   list-style: none; cursor: pointer; padding: 16px 0;
