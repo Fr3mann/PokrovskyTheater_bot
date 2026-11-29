@@ -3,8 +3,8 @@
  */
 export const CONFIG = Object.freeze({
   BOT_USERNAME: 'PokrovkaTheater_bot',
-  DATA_URL: '',                       // HTTPS-адрес API /api/shows/ (ngrok или боевой домен)
-  ANALYTICS_URL: '',                  // HTTPS-адрес API /api/events/ (тот же хост)
+  DATA_URL: 'https://vienna-state-ground-spa.trycloudflare.com/api/shows/',
+  ANALYTICS_URL: 'https://vienna-state-ground-spa.trycloudflare.com/api/events/',
   METRIKA_ID: '',                     // тестовый ID Яндекс.Метрики (не боевой ID театра)
   UTM_SOURCE: 'tg_miniapp',
   UTM_MEDIUM: 'telegram',
