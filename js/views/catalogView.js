@@ -1,147 +1,563 @@
-import { MONTH_NAMES_RU } from '../models/repertoireModel.js';
+import { monthKey } from '../models/schedule.js?v=2';
+import { escapeHtml, fitShowTitles, isImportant, monthCaption, sessionDate, showFacts, ticketStatus } from './showPresentation.js?v=10';
 
-/**
- * View каталога: отвечает только за рендер фильтров и списка спектаклей
- * и передачу событий пользователя в ViewModel.
- */
+const SEARCH_THRESHOLD = 12;
+const SPOTLIGHT_INTERVAL = 4000;
+const SPOTLIGHT_SWIPE_DISTANCE = 32;
+// The 36-frame curtain plays at 10 fps. Reveal the controls 0.6s before it ends.
+const CURTAIN_REVEAL_DELAY = 3000;
+const CURTAIN_PULL_DISTANCE = 120;
+const CURTAIN_WHEEL_DISTANCE = 128;
+const CURTAIN_WHEEL_PAUSE = 250;
+const CURTAIN_PULL_COUNT = 3;
+const CURTAIN_PULL_TIMEOUT = 6000;
+
+const calendarDate = new Intl.DateTimeFormat('ru-RU', {
+  day: 'numeric', month: 'long', timeZone: 'UTC',
+});
+
+function premierePriority(show) {
+  if (show.badgeText?.trim().toLowerCase() === 'премьера сезона') return 2;
+  return show.isPremiere ? 1 : 0;
+}
+
+function dateCaption(day) {
+  return calendarDate.format(new Date(`${day}T00:00:00Z`));
+}
+
+function shiftMonth(month, step) {
+  const [year, number] = month.split('-').map(Number);
+  return new Date(Date.UTC(year, number - 1 + step, 1)).toISOString().slice(0, 7);
+}
+
 export class CatalogView {
   constructor(viewModel) {
     this.vm = viewModel;
     this.headerEl = document.getElementById('catalog-header');
     this.viewEl = document.getElementById('catalog-view');
     this.listEl = document.getElementById('shows-list');
+    this.spotlightEl = document.getElementById('catalog-spotlight');
+    this.spotlightTrack = document.getElementById('spotlight-slides');
+    this.spotlightControls = document.getElementById('spotlight-controls');
+    this.spotlightTimer = null;
+    this.spotlightPointer = null;
+    this.skipSpotlightClick = false;
+    this.reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+    this.finaleEl = document.getElementById('catalog-finale');
     this.emptyEl = document.getElementById('empty-state');
-    this.countEl = document.getElementById('catalog-count');
-    this.periodEl = document.getElementById('catalog-period');
-    this.pushkaBtn = document.getElementById('toggle-pushka');
-    this.soldOutBtn = document.getElementById('toggle-soldout');
-    this.resetBtn = document.getElementById('btn-reset-filters');
-    this.stageBtns = document.querySelectorAll('.stage-btn');
-
-    this._bindEvents();
+    this.searchWrap = document.getElementById('catalog-search');
+    this.searchInput = document.getElementById('show-search');
+    this.searchAllMonthsBtn = document.getElementById('btn-search-all-months');
+    this.monthLabel = document.getElementById('catalog-month-label');
+    this.filterKey = null;
+    this.calendarBtn = document.getElementById('open-calendar');
+    this.calendarCaption = document.getElementById('calendar-caption');
+    this.calendarDialog = document.getElementById('calendar-dialog');
+    this.calendarLabel = document.getElementById('calendar-month-label');
+    this.calendarDays = document.getElementById('calendar-days');
+    this.calendarPrev = document.getElementById('calendar-prev');
+    this.calendarNext = document.getElementById('calendar-next');
+    this.spotlightIndex = 0;
+    this.monthFrame = null;
+    this.stageBtns = document.querySelectorAll('[data-stage]');
+    this.bindEvents();
+    this.bindFinale();
   }
 
-  _bindEvents() {
-    this.stageBtns.forEach((btn) => {
-      btn.addEventListener('click', () => this.vm.setStageFilter(btn.dataset.stage));
+  bindEvents() {
+    window.addEventListener('scroll', () => this.queueVisibleMonth(), { passive: true });
+    this.spotlightTrack.addEventListener('scroll', () => this.syncSpotlight(), { passive: true });
+    this.spotlightTrack.addEventListener('dragstart', (event) => event.preventDefault());
+    this.spotlightTrack.addEventListener('pointerdown', (event) => {
+      if (!event.isPrimary || event.button !== 0) return;
+      this.skipSpotlightClick = false;
+      this.spotlightPointer = {
+        id: event.pointerId,
+        x: event.clientX,
+        y: event.clientY,
+        index: this.spotlightIndex,
+        onPoster: Boolean(event.target.closest('.card-poster')),
+      };
+      this.scheduleSpotlight();
     });
-    this.pushkaBtn.addEventListener('click', () => this.vm.togglePushkaOnly());
-    this.soldOutBtn.addEventListener('click', () => this.vm.toggleHideSoldOut());
-    this.resetBtn.addEventListener('click', () => this.vm.resetFilters());
+    const finishGesture = (event) => {
+      const gesture = this.spotlightPointer;
+      if (event.pointerId !== gesture?.id) return;
+      this.spotlightPointer = null;
+      const dx = event.clientX - gesture.x;
+      const dy = event.clientY - gesture.y;
+      if (event.type === 'pointerup' && gesture.onPoster
+        && Math.abs(dx) >= SPOTLIGHT_SWIPE_DISTANCE && Math.abs(dx) > Math.abs(dy) * 1.15) {
+        this.skipSpotlightClick = true;
+        this.moveSpotlight(gesture.index - Math.sign(dx));
+      }
+      this.scheduleSpotlight();
+    };
+    window.addEventListener('pointerup', finishGesture);
+    window.addEventListener('pointercancel', finishGesture);
+    this.spotlightTrack.addEventListener('click', (event) => {
+      if (!this.skipSpotlightClick || !event.detail) return;
+      this.skipSpotlightClick = false;
+      event.stopPropagation();
+    }, { capture: true });
+    document.addEventListener('visibilitychange', () => this.scheduleSpotlight());
+    this.reducedMotion.addEventListener?.('change', () => this.scheduleSpotlight());
+    this.spotlightControls.addEventListener('click', (event) => {
+      const button = event.target.closest('[data-slide]');
+      if (!button) return;
+      this.moveSpotlight(Number(button.dataset.slide));
+      this.scheduleSpotlight();
+    });
 
-    this.listEl.addEventListener('click', (e) => {
-      const card = e.target.closest('[data-open-show]');
-      if (card) this.vm.openShow(card.dataset.openShow);
+    const fitTitles = () => {
+      if (!this.viewEl.hidden) fitShowTitles(this.viewEl);
+    };
+    window.addEventListener('resize', fitTitles);
+    document.fonts?.ready.then(fitTitles);
+    this.viewEl.addEventListener('error', ({ target }) => {
+      if (!target.dataset?.imageFallback) return;
+      target.src = target.dataset.imageFallback;
+      delete target.dataset.imageFallback;
+    }, true);
+    this.searchInput.addEventListener('input', () => this.vm.setQuery(this.searchInput.value));
+    this.searchAllMonthsBtn.addEventListener('click', () => {
+      this.vm.setCatalogMonth('all');
+      this.searchInput.focus({ preventScroll: true });
+    });
+    this.calendarBtn.addEventListener('click', () => {
+      const { catalogMonth, calendarDays } = this.vm.getSnapshot();
+      const months = [...new Set([...calendarDays.keys()].sort().map((day) => day.slice(0, 7)))];
+      const currentMonth = monthKey(new Date());
+      this.calendarMonth = catalogMonth !== 'all' ? catalogMonth
+        : (months.find((month) => month >= currentMonth) || months.at(-1) || currentMonth);
+      this.renderCalendar();
+      this.calendarDialog.showModal();
+      (this.calendarDays.querySelector('[aria-pressed="true"]') || this.calendarDays.querySelector('button:not(:disabled)')
+        || this.calendarDialog.querySelector('.calendar-close')).focus();
+    });
+    this.calendarPrev.addEventListener('click', () => this.moveCalendar(-1));
+    this.calendarNext.addEventListener('click', () => this.moveCalendar(1));
+    this.calendarDays.addEventListener('click', (event) => {
+      const button = event.target.closest('[data-calendar-day]');
+      if (!button || button.disabled) return;
+      this.vm.setCatalogDay(button.dataset.calendarDay);
+      this.closeCalendar();
+    });
+    document.getElementById('calendar-clear').addEventListener('click', () => this.resetCalendarDate());
+    this.calendarDialog.addEventListener('click', (event) => {
+      if (event.target !== this.calendarDialog) return;
+      const { top, bottom, left, right } = this.calendarDialog.getBoundingClientRect();
+      if (event.clientY < top || event.clientY > bottom || event.clientX < left || event.clientX > right) {
+        this.resetCalendarDate();
+      }
+    });
+    this.calendarDialog.addEventListener('close', () => this.calendarBtn.focus({ preventScroll: true }));
+    this.stageBtns.forEach((button) => {
+      button.addEventListener('click', () => this.vm.setStageFilter(button.dataset.stage));
+    });
+    document.getElementById('btn-reset-filters').addEventListener('click', () => this.vm.resetFilters());
+    this.viewEl.addEventListener('click', (event) => {
+      const card = event.target.closest('[data-open-show]');
+      if (card) this.vm.openShow(card.dataset.openShow, 'catalog', card.closest('[data-show-month]')?.dataset.showMonth || 'all');
     });
   }
 
   render(snapshot) {
-    const isVisible = snapshot.view === 'catalog';
-    this.headerEl.classList.toggle('hidden', !isVisible);
-    this.viewEl.classList.toggle('hidden', !isVisible);
-    if (!isVisible) return;
-
-    this._renderFilterStates(snapshot);
-    this._renderPeriod(snapshot.availableMonths || []);
-
-    const shows = snapshot.filteredShows;
-    const word = shows.length === 1 ? 'спектакль' : (shows.length >= 2 && shows.length <= 4 ? 'спектакля' : 'спектаклей');
-    this.countEl.textContent = `Найдено: ${shows.length} ${word}`;
-
-    if (shows.length === 0) {
-      this.listEl.innerHTML = '';
-      this.emptyEl.classList.remove('hidden');
+    const visible = snapshot.view === 'catalog';
+    const returning = this.viewEl.hidden && visible;
+    this.headerEl.hidden = !visible;
+    this.viewEl.hidden = !visible;
+    if (!visible) {
+      this.dismissFinale();
+      this.spotlightPointer = null;
+      this.scheduleSpotlight();
       return;
     }
 
-    this.emptyEl.classList.add('hidden');
-    this.listEl.innerHTML = shows.map((show) => this._renderCard(show, snapshot.getCardSessions(show))).join('');
-  }
+    this.stageBtns.forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.stage === snapshot.stageFilter)));
+    this.calendarCaption.textContent = snapshot.catalogDay
+      ? dateCaption(snapshot.catalogDay) : 'Расписание спектаклей';
+    this.calendarBtn.classList.toggle('calendar-trigger-active', Boolean(snapshot.catalogDay));
+    this.calendarBtn.setAttribute('aria-label', snapshot.catalogDay
+      ? `Расписание спектаклей, выбрано ${dateCaption(snapshot.catalogDay)}` : 'Расписание спектаклей');
+    this.searchWrap.hidden = snapshot.catalogSize <= SEARCH_THRESHOLD;
+    if (this.searchInput.value !== snapshot.query) this.searchInput.value = snapshot.query;
 
-  _renderPeriod(months) {
-    if (!this.periodEl) return;
-    if (!months.length) {
-      this.periodEl.textContent = '';
+    const key = [snapshot.catalogMonth, snapshot.catalogDay, snapshot.stageFilter, snapshot.ageFilter, snapshot.pushkaOnly, snapshot.hideSoldOut, snapshot.query].join('|');
+    if (key === this.filterKey) {
+      if (returning) {
+        fitShowTitles(this.viewEl);
+        this.moveSpotlight(this.spotlightIndex, 'instant');
+        this.scheduleSpotlight();
+        this.queueVisibleMonth();
+      }
       return;
     }
-    const format = (m) => `${MONTH_NAMES_RU[m.month] || m.month}${m.year ? ` ${m.year}` : ''}`;
-    const first = months[0];
-    const last = months[months.length - 1];
-    this.periodEl.textContent = months.length === 1
-      ? format(first)
-      : `${format(first)} — ${format(last)}`;
+    const resetScroll = this.filterKey !== null;
+    this.dismissFinale();
+    this.filterKey = key;
+    this.spotlightIndex = 0;
+    this.spotlightPointer = null;
+
+    this.emptyEl.hidden = snapshot.filteredShows.length > 0;
+    const hasShows = snapshot.catalogSize > 0;
+    this.emptyEl.querySelector('h2').textContent = hasShows
+      ? 'По этим фильтрам ничего не найдено' : 'Афиша пока пуста';
+    this.emptyEl.querySelector('#btn-reset-filters').hidden = !hasShows;
+    this.searchAllMonthsBtn.hidden = !hasShows || !snapshot.query.trim() || snapshot.catalogMonth === 'all';
+    const groups = new Map();
+    const shows = [...snapshot.filteredShows].sort((first, second) =>
+      premierePriority(second) - premierePriority(first));
+    for (const show of shows) {
+      const sessionsByMonth = new Map();
+      for (const session of snapshot.getCardSessions(show)) {
+        const month = monthCaption(session.month) ? session.month : '';
+        if (!sessionsByMonth.has(month)) sessionsByMonth.set(month, []);
+        sessionsByMonth.get(month).push(session);
+      }
+      if (!sessionsByMonth.size) sessionsByMonth.set('', []);
+      for (const [month, sessions] of sessionsByMonth) {
+        if (!groups.has(month)) groups.set(month, []);
+        groups.get(month).push({ show, sessions, month });
+      }
+    }
+
+    const months = [...groups.keys()].filter(Boolean).sort();
+    this.includeMonthYear = new Set(months.map((month) => monthCaption(month))).size < months.length;
+    const entries = [...months, ''].flatMap((month) => groups.get(month) || []);
+    const selectedDay = Boolean(snapshot.catalogDay);
+    const listEntries = selectedDay ? entries : entries.filter(({ show }) => !isImportant(show));
+    this.listEl.innerHTML = listEntries.map(({ show, sessions, month }) =>
+      this.renderCard(show, sessions, selectedDay, month)).join('');
+    this.hasShows = entries.length > 0;
+    this.renderSpotlight(selectedDay ? [] : entries);
+
+    this.monthLabel.hidden = !months.length;
+    fitShowTitles(this.viewEl);
+    if (resetScroll) window.scrollTo({ top: 0, behavior: 'instant' });
+    this.updateVisibleMonth();
   }
 
-  _renderFilterStates(snapshot) {
-    this.stageBtns.forEach((btn) => {
-      const active = btn.dataset.stage === snapshot.stageFilter;
-      btn.className = 'stage-btn flex-1 text-xs font-medium py-1.5 px-2 rounded-lg transition-all ' + (
-        active ? 'bg-cream text-black shadow-sm font-semibold' : 'text-zinc-400 hover:text-cream'
-      );
+  renderSpotlight(entries) {
+    const spotlight = new Map();
+    for (const entry of entries) {
+      const { show } = entry;
+      if (isImportant(show) && !spotlight.has(show.id)) spotlight.set(show.id, entry);
+    }
+    const selected = Array.from(spotlight.values());
+    const slides = selected.map(({ show, sessions, month }, index) =>
+      this.renderCard(show, sessions, false, month, index));
+    // The duplicate lets the final slide travel forward into the first.
+    if (slides.length > 1) slides.push(slides[0]);
+    this.spotlightTrack.innerHTML = slides.join('');
+    if (selected.length > 1) this.spotlightTrack.lastElementChild.setAttribute('aria-hidden', 'true');
+    this.spotlightControls.innerHTML = selected.map(({ show }, index) =>
+      `<button type="button" data-slide="${index}" aria-label="${escapeHtml(show.title)}" aria-controls="spotlight-slides"></button>`).join('');
+    this.spotlightEl.hidden = !selected.length;
+    this.spotlightControls.hidden = !selected.length;
+    this.updateSpotlight();
+    this.moveSpotlight(0, 'instant');
+    this.scheduleSpotlight();
+  }
+
+  scheduleSpotlight() {
+    clearInterval(this.spotlightTimer);
+    this.spotlightTimer = null;
+    if (this.viewEl.hidden || document.hidden || this.reducedMotion.matches
+      || this.spotlightPointer !== null || this.spotlightControls.children.length < 2) return;
+    this.spotlightTimer = setInterval(() => {
+      const { bottom, top } = this.spotlightTrack.getBoundingClientRect();
+      const focused = this.spotlightEl.contains(document.activeElement)
+        && document.activeElement.matches(':focus-visible');
+      if (bottom <= this.headerEl.getBoundingClientRect().bottom || top >= window.innerHeight || focused) return;
+      this.moveSpotlight(this.spotlightIndex + 1);
+    }, SPOTLIGHT_INTERVAL);
+  }
+
+  moveSpotlight(index, behavior = 'auto') {
+    const slide = this.spotlightTrack.children[index];
+    if (slide) this.spotlightTrack.scrollTo({ left: slide.offsetLeft, behavior });
+  }
+
+  syncSpotlight() {
+    const { clientWidth, scrollLeft } = this.spotlightTrack;
+    const count = this.spotlightControls.children.length;
+    if (!clientWidth || !count || this.viewEl.hidden) return;
+    const position = Math.max(0, Math.min(count, Math.round(scrollLeft / clientWidth)));
+    const index = position % count;
+    if (position === count && Math.abs(scrollLeft - this.spotlightTrack.lastElementChild.offsetLeft) < 2) {
+      this.moveSpotlight(0, 'instant');
+    }
+    if (index === this.spotlightIndex) return;
+    this.spotlightIndex = index;
+    this.updateSpotlight();
+    this.queueVisibleMonth();
+  }
+
+  updateSpotlight() {
+    const index = this.spotlightIndex;
+    Array.from(this.spotlightTrack.children).forEach((slide, slideIndex) => {
+      slide.inert = slideIndex !== index;
+    });
+    Array.from(this.spotlightControls.children).forEach((button, buttonIndex) => {
+      if (buttonIndex === index) button.setAttribute('aria-current', 'true');
+      else button.removeAttribute('aria-current');
+    });
+    const pager = this.spotlightControls;
+    const current = pager.children[index];
+    if (!current || pager.scrollWidth <= pager.clientWidth) return;
+    const left = current.offsetLeft;
+    if (left < pager.scrollLeft || left + current.offsetWidth > pager.scrollLeft + pager.clientWidth) {
+      pager.scrollTo({ left: left + (current.offsetWidth - pager.clientWidth) / 2 });
+    }
+  }
+
+  bindFinale() {
+    const curtain = document.getElementById('catalog-curtain');
+    const poster = document.getElementById('catalog-curtain-poster');
+    const encore = document.getElementById('catalog-encore');
+    let seen = false;
+    let entered = false;
+    let revealTimer;
+    let pullCount = 0;
+    let lastPullTime = -Infinity;
+
+    const reveal = () => { if (!this.finaleEl.hidden) encore.hidden = false; };
+    const showStill = () => {
+      curtain.hidden = true;
+      poster.hidden = false;
+      poster.src = './assets/animation/curtains-open.png';
+      reveal();
+    };
+    const play = () => {
+      seen = true;
+      if (this.reducedMotion.matches) {
+        showStill();
+        return;
+      }
+      curtain.addEventListener('load', () => {
+        if (this.finaleEl.hidden) return;
+        curtain.hidden = false;
+        poster.hidden = true;
+        revealTimer = setTimeout(reveal, CURTAIN_REVEAL_DELAY);
+      }, { once: true });
+      curtain.addEventListener('error', showStill, { once: true });
+      curtain.src = './assets/animation/curtains.png';
+    };
+
+    const observer = typeof IntersectionObserver === 'function' ? new IntersectionObserver(([entry]) => {
+      if (this.finaleEl.hidden) return;
+      if (entry.intersectionRatio >= .1 && !entered) {
+        entered = true;
+        play();
+      } else if (!entry.isIntersecting && entered) {
+        this.dismissFinale();
+      }
+    }, { threshold: [0, .1] }) : null;
+
+    this.dismissFinale = () => {
+      pullCount = 0;
+      if (this.finaleEl.hidden) return;
+      observer?.disconnect();
+      clearTimeout(revealTimer);
+      this.finaleEl.hidden = true;
+    };
+
+    const open = () => {
+      if (seen || !this.finaleEl.hidden) return;
+      this.finaleEl.hidden = false;
+      if (observer) observer.observe(this.finaleEl);
+      else play();
+      requestAnimationFrame(() => {
+        if (this.finaleEl.hidden) return;
+        const { top } = this.finaleEl.getBoundingClientRect();
+        window.scrollTo({
+          top: window.scrollY + top - this.headerEl.getBoundingClientRect().bottom - 10,
+          behavior: this.reducedMotion.matches ? 'instant' : 'smooth',
+        });
+      });
+    };
+
+    document.getElementById('catalog-top').addEventListener('click', () => {
+      document.getElementById('catalog-title').focus({ preventScroll: true });
+      if (!observer || this.reducedMotion.matches) this.dismissFinale();
+      window.scrollTo({ top: 0, behavior: this.reducedMotion.matches ? 'instant' : 'smooth' });
     });
 
-    this.pushkaBtn.className = 'inline-flex items-center gap-1.5 text-[11px] font-medium py-1.5 px-3 rounded-full border transition-all whitespace-nowrap ' + (
-      snapshot.pushkaOnly ? 'bg-[#D9B36C]/20 border-[#D9B36C]/70 text-[#F3DFA8]' : 'bg-surface border-white/[0.08] text-zinc-400 hover:text-cream'
-    );
+    const canPull = () => !seen && this.finaleEl.hidden
+      && !this.viewEl.hidden && this.hasShows && !this.calendarDialog.open;
+    const atBottom = () => {
+      const scroller = document.scrollingElement;
+      return scroller && scroller.scrollHeight - scroller.clientHeight - window.scrollY <= 10;
+    };
+    const countPull = (time) => {
+      if (time - lastPullTime > CURTAIN_PULL_TIMEOUT) pullCount = 0;
+      lastPullTime = time;
+      pullCount += 1;
+      if (pullCount === CURTAIN_PULL_COUNT) open();
+    };
+    window.addEventListener('scroll', () => {
+      if (pullCount && !atBottom()) pullCount = 0;
+    }, { passive: true });
 
-    this.soldOutBtn.className = 'text-[11px] font-medium py-1.5 px-3 rounded-full border transition-all whitespace-nowrap ' + (
-      snapshot.hideSoldOut ? 'bg-[#3CCC25]/15 border-[#3CCC25]/50 text-[#7EE86E]' : 'bg-surface border-white/[0.08] text-zinc-400 hover:text-cream'
-    );
+    // Only a fresh gesture at the bottom can take over from native scrolling.
+    let touch = null;
+    const stopPull = () => {
+      touch = null;
+      window.removeEventListener('touchmove', trackPull);
+    };
+    const trackPull = (event) => {
+      if (!touch || event.touches.length !== 1 || !canPull() || !atBottom()) {
+        stopPull();
+        return;
+      }
+      const point = event.touches[0];
+      const distance = touch.y - point.clientY;
+      touch.pulled = distance > Math.abs(point.clientX - touch.x) ? distance : 0;
+      if (touch.pulled > 0 && event.cancelable) event.preventDefault();
+    };
+    window.addEventListener('touchstart', (event) => {
+      stopPull();
+      if (event.touches.length !== 1 || !canPull() || !atBottom()) return;
+      const point = event.touches[0];
+      touch = { x: point.clientX, y: point.clientY, pulled: 0 };
+      window.addEventListener('touchmove', trackPull, { passive: false });
+    }, { passive: true });
+    window.addEventListener('touchend', (event) => {
+      const pulled = touch?.pulled ?? 0;
+      stopPull();
+      if (pulled >= CURTAIN_PULL_DISTANCE && canPull() && atBottom()) countPull(event.timeStamp);
+    }, { passive: true });
+    window.addEventListener('touchcancel', stopPull, { passive: true });
+
+    let wheelDistance = 0;
+    let wheelTime = -Infinity;
+    let wheelArmed = false;
+    window.addEventListener('wheel', (event) => {
+      const pausedFor = event.timeStamp - wheelTime;
+      wheelTime = event.timeStamp;
+      const atEnd = canPull() && atBottom() && !event.ctrlKey && !event.shiftKey
+        && event.deltaY > Math.abs(event.deltaX);
+      if (!atEnd) {
+        wheelArmed = false;
+        return;
+      }
+      if (pausedFor >= CURTAIN_WHEEL_PAUSE) {
+        wheelDistance = 0;
+        wheelArmed = true;
+      }
+      if (!wheelArmed) return;
+      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? window.innerHeight : 1;
+      wheelDistance += Math.min(48, event.deltaY * unit);
+      if (wheelDistance >= CURTAIN_WHEEL_DISTANCE) {
+        wheelArmed = false;
+        countPull(event.timeStamp);
+      }
+    }, { passive: true });
+    window.addEventListener('keydown', (event) => {
+      if (event.key === 'PageDown' && event.shiftKey && !event.repeat && !event.defaultPrevented
+        && canPull() && atBottom()) {
+        event.preventDefault();
+        countPull(event.timeStamp);
+      }
+    });
   }
 
-  _renderCard(show, sessions) {
-    const cardClass = show.isPremiere
-      ? 'premiere-card rounded-2xl overflow-hidden shadow-lg shadow-black/40 cursor-pointer active:scale-[0.99] transition-transform'
-      : 'bg-surface border border-white/[0.07] rounded-2xl overflow-hidden shadow-lg shadow-black/30 cursor-pointer hover:border-white/15 active:scale-[0.99] transition-all';
+  queueVisibleMonth() {
+    if (this.monthFrame !== null || this.viewEl.hidden) return;
+    this.monthFrame = requestAnimationFrame(() => {
+      this.monthFrame = null;
+      this.updateVisibleMonth();
+    });
+  }
 
-    const datesHtml = sessions.map((s) => (
-      s.status === 'sold_out'
-        ? `<span class="text-[11px] px-2.5 py-1 rounded-lg bg-white/[0.03] text-zinc-500 line-through border border-white/[0.05]">${s.dateLabel}</span>`
-        : `<span class="text-[11px] font-medium px-2.5 py-1 rounded-lg bg-white/[0.08] text-cream border border-white/[0.08]">${s.dateLabel} · ${s.time}</span>`
-    )).join('');
+  updateVisibleMonth() {
+    if (this.viewEl.hidden || this.monthLabel.hidden) return;
+    const edge = this.headerEl.getBoundingClientRect().bottom;
+    const card = !this.spotlightEl.hidden && this.spotlightEl.getBoundingClientRect().bottom > edge
+      ? this.spotlightTrack.children[this.spotlightIndex]
+      : Array.from(this.listEl.children).find((item) => item.getBoundingClientRect().bottom > edge)
+        || this.listEl.lastElementChild;
+    const label = monthCaption(card?.dataset.showMonth ?? '', this.includeMonthYear) || '';
+    if (this.monthLabel.textContent !== label) this.monthLabel.textContent = label;
+  }
+
+  resetCalendarDate() {
+    this.vm.setCatalogMonth('all');
+    this.closeCalendar();
+  }
+
+  closeCalendar() {
+    if (!this.calendarDialog.open) return false;
+    this.calendarDialog.close();
+    return true;
+  }
+
+  moveCalendar(step) {
+    this.calendarMonth = shiftMonth(this.calendarMonth, step);
+    this.renderCalendar();
+    const arrow = step < 0 ? this.calendarPrev : this.calendarNext;
+    if (arrow.disabled) (this.calendarDays.querySelector('button:not(:disabled)')
+      || this.calendarDialog.querySelector('.calendar-close')).focus();
+  }
+
+  renderCalendar() {
+    const { calendarDays, catalogDay } = this.vm.getSnapshot();
+    const months = [...calendarDays.keys()].sort().map((day) => day.slice(0, 7));
+    const month = this.calendarMonth;
+    const [year, number] = month.split('-').map(Number);
+    const firstWeekday = (new Date(Date.UTC(year, number - 1, 1)).getUTCDay() + 6) % 7;
+    const daysInMonth = new Date(Date.UTC(year, number, 0)).getUTCDate();
+    this.calendarLabel.firstElementChild.textContent = monthCaption(month);
+    this.calendarLabel.lastElementChild.textContent = year;
+    this.calendarPrev.disabled = !months.length || month <= months[0];
+    this.calendarNext.disabled = !months.length || month >= months.at(-1);
+    this.calendarDays.innerHTML = Array.from({ length: daysInMonth }, (_, index) => {
+      const day = `${month}-${String(index + 1).padStart(2, '0')}`;
+      const hasShows = calendarDays.has(day);
+      const hasTickets = calendarDays.get(day);
+      const availability = hasTickets ? 'есть билеты' : hasShows ? 'есть показы, билеты недоступны' : 'показов нет';
+      return `<button type="button" data-calendar-day="${day}"${index === 0 ? ` style="grid-column: ${firstWeekday + 1}"` : ''}
+        class="${hasShows ? 'calendar-has-shows' : ''}" aria-label="${dateCaption(day)}, ${availability}"
+        aria-pressed="${day === catalogDay}"${hasShows ? '' : ' disabled'}><span class="calendar-day-number">${index + 1}</span></button>`;
+    }).join('');
+  }
+
+  renderCard(show, sessions, selectedDay, month, spotlightIndex = null) {
+    const spotlight = spotlightIndex !== null;
+    const large = spotlight || selectedDay;
+    const important = isImportant(show);
+    const premiere = premierePriority(show);
+    const next = sessions[0];
+    const date = next ? sessionDate(next).date : '';
+    const times = (selectedDay ? sessions : sessions.slice(0, 1)).map(({ time }) => time).filter(Boolean);
+    const soldOut = selectedDay
+      ? sessions.length > 0 && sessions.every((session) => session.status === 'sold_out')
+      : next?.status === 'sold_out';
+    const status = soldOut || next?.demo ? ticketStatus(next) : '';
+    const badge = show.badgeText ?? (premiere ? 'Премьера' : '');
+    const fallback = show.imageFallback ? ` data-image-fallback="${escapeHtml(show.imageFallback)}"` : '';
 
     return `
-      <article class="${cardClass}" data-open-show="${show.id}">
-        <div class="relative aspect-[16/9] w-full overflow-hidden bg-zinc-900">
-          <img src="${show.image}" alt="${show.title}" loading="lazy" class="w-full h-full object-cover" />
-          <div class="absolute inset-0 bg-gradient-to-t from-[#0E0E12] via-black/25 to-transparent"></div>
-          <div class="absolute top-3 left-3 flex flex-wrap items-center gap-1.5 max-w-[78%]">
-            ${show.badgeText
-              ? (show.isPremiere
-                ? `<span class="premiere-badge text-[10px] font-semibold uppercase tracking-wider px-2.5 py-1 rounded-full text-white">${show.badgeText}</span>`
-                : `<span class="text-[10px] font-semibold uppercase tracking-wider px-2.5 py-1 rounded-full bg-black/70 backdrop-blur-md text-cream border border-white/15">${show.badgeText}</span>`)
-              : ''
-            }
-            ${show.pushkinCard
-              ? `<span class="pushka-badge text-[10px] font-semibold px-2 py-0.5 rounded-full backdrop-blur-md">Пушкинская карта</span>`
-              : ''
-            }
-          </div>
-          <div class="absolute top-3 right-3 flex items-center gap-1.5">
-            <span class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-black/70 backdrop-blur-md text-cream border border-white/15">${show.ageRating}</span>
-          </div>
-          <div class="absolute bottom-2.5 left-3 right-3 flex items-center justify-between gap-2 text-[11px] text-zinc-300">
-            <span class="inline-flex items-center gap-1 font-medium">
-              <span class="w-1.5 h-1.5 rounded-full ${show.stage === 'main' ? 'bg-[#AD283C]' : 'bg-sky-400'}"></span>
-              ${show.stageLabel}
+      <article class="show-card${large ? ' show-card-large' : ''}${spotlight ? ' show-card-spotlight' : ''}${important ? ' show-card-important' : ''}" data-show-month="${escapeHtml(month)}">
+        <h2>
+          <button class="show-card-button" type="button" data-open-show="${escapeHtml(show.id)}">
+            ${show.image ? `<span class="poster card-poster">
+              <img src="${escapeHtml(show.image)}"${fallback} alt="" loading="${spotlightIndex === 0 ? 'eager' : 'lazy'}" decoding="async" />
+            </span>` : large ? '<span class="poster card-poster" aria-hidden="true"></span>' : ''}
+            <span class="card-copy">
+              ${badge ? `<span class="premiere">${escapeHtml(badge)}</span>` : ''}
+              <span class="show-title" data-fit-title><span>${escapeHtml(show.title)}</span></span>
+              <span class="show-meta">${escapeHtml(showFacts(show))}</span>
+              <span class="card-schedule">
+                ${date ? `<span class="card-date">
+                  <span>${escapeHtml(date)}</span>${times.length ? `<span>${escapeHtml(times.join(' · '))}</span>` : ''}
+                </span>` : ''}
+                ${status ? `<span class="card-ticket-state">${status}</span>` : ''}
+              </span>
             </span>
-          </div>
-        </div>
-
-        <div class="p-4">
-          <h2 class="font-display text-[15px] font-semibold text-cream leading-snug tracking-tight">${show.title}</h2>
-          <p class="text-xs text-zinc-400 mt-1.5 leading-relaxed line-clamp-2">${show.shortHook}</p>
-          <div class="mt-3.5 flex flex-wrap gap-1.5">
-            ${datesHtml || '<span class="text-xs text-zinc-500">Ближайшие даты уточняются</span>'}
-          </div>
-          <div class="mt-4 pt-3 border-t border-white/[0.07] flex items-center justify-between">
-            <span class="text-xs text-zinc-400">${show.author}</span>
-            <span class="inline-flex items-center gap-1 text-xs font-semibold text-[#E05268]">
-              Выбрать дату
-              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
-            </span>
-          </div>
-        </div>
+          </button>
+        </h2>
       </article>
     `;
   }

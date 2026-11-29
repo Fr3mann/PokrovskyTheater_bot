@@ -4,20 +4,24 @@
  */
 export class TelegramService {
   constructor() {
-    this.tg = (window.Telegram && window.Telegram.WebApp) ? window.Telegram.WebApp : null;
-    this.isRealTelegram = Boolean(this.tg && this.tg.initData && this.tg.initData.length > 0);
+    this.tg = window.Telegram?.WebApp ?? null;
+  }
+
+  get isRealTelegram() {
+    return Boolean(this.tg?.initData);
   }
 
   init(onBackClick) {
+    this.tg = window.Telegram?.WebApp ?? null;
     if (!this.tg) return;
     try {
       this.tg.ready();
       this.tg.expand();
       if (typeof this.tg.setHeaderColor === 'function') {
-        this.tg.setHeaderColor('#08080A');
+        this.tg.setHeaderColor('#222222');
       }
       if (typeof this.tg.setBackgroundColor === 'function') {
-        this.tg.setBackgroundColor('#08080A');
+        this.tg.setBackgroundColor('#222222');
       }
       if (this.tg.BackButton && typeof onBackClick === 'function') {
         this.tg.BackButton.onClick(onBackClick);
@@ -44,15 +48,17 @@ export class TelegramService {
   }
 
   /**
-   * Открывает внешнюю ссылку (Мосбилет) нативно внутри Telegram.
+   * Открывает ссылку билетного сервиса через Telegram.
    * Возвращает true, если переход обработан Telegram SDK.
    */
   openExternalLink(url) {
-    if (this.isRealTelegram && this.tg && typeof this.tg.openLink === 'function') {
+    if (!this.isRealTelegram || typeof this.tg?.openLink !== 'function') return false;
+    try {
       this.tg.openLink(url);
       return true;
+    } catch {
+      return false;
     }
-    return false;
   }
 
   /**
@@ -60,10 +66,12 @@ export class TelegramService {
    * либо из query-параметров браузера для локального тестирования.
    */
   getStartParam() {
-    const tgParam = this.tg?.initDataUnsafe?.start_param || '';
+    const tgParam = window.Telegram?.WebApp?.initDataUnsafe?.start_param || '';
     const urlParams = new URLSearchParams(window.location.search);
-    const queryParam = urlParams.get('startapp') || urlParams.get('tgWebAppStartParam') || '';
-    const raw = (tgParam || queryParam).trim();
+    const launchParams = new URLSearchParams(window.location.hash?.slice(1));
+    const queryParam = urlParams.get('startapp') || urlParams.get('tgWebAppStartParam');
+    const initParam = new URLSearchParams(launchParams.get('tgWebAppData') || '').get('start_param');
+    const raw = (tgParam || queryParam || launchParams.get('tgWebAppStartParam') || initParam || '').trim();
     if (!raw) return { slug: null, campaign: null };
 
     const [slug, campaign] = raw.split('__');
