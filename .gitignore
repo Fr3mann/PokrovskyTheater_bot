@@ -1,0 +1,9 @@
+# Игнорирование изображений (SVG, JPG, WebP)
+*.svg
+*.SVG
+*.jpg
+*.JPG
+*.jpeg
+*.JPEG
+*.webp
+*.WEBP
