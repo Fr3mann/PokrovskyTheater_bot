@@ -9,8 +9,8 @@
     if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
   </script>
   <script id="telegram-sdk" async src="https://telegram.org/js/telegram-web-app.js"></script>
-  <link rel="modulepreload" href="./js/app.js?v=61" />
-  <link rel="stylesheet" href="./styles/main.css?v=62" />
+  <link rel="modulepreload" href="./js/app.js?v=62" />
+  <link rel="stylesheet" href="./styles/main.css?v=63" />
 </head>
 <body>
   <div class="opening-splash" aria-hidden="true">
@@ -127,7 +127,7 @@
   </dialog>
 
   <script type="module">
-    import('./js/app.js?v=61').catch((error) => {
+    import('./js/app.js?v=62').catch((error) => {
       const status = document.getElementById('app-loading');
       status.textContent = 'Не удалось загрузить файлы приложения. Обновите страницу.';
       document.documentElement.classList.add('app-ready');

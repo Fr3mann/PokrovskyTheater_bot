@@ -36,10 +36,10 @@ python3 -m http.server 8080
 Инструкция запуска API и админки есть в [README Django](https://github.com/Fr3mann/PokrovskyTheater_adminpanel#быстрый-запуск-в-docker).
 На `localhost` и `127.0.0.1` витрина по умолчанию ищет Django на порту 8000.
 Добавьте полный origin витрины, например `http://localhost:8080`, в
-`CORS_ALLOWED_ORIGINS` в `.env` Django. В остальных случаях витрина обращается
-к тому же домену, на котором открыта. Если Django опубликован отдельно,
-укажите его HTTPS-origin в `API_ORIGIN` в `js/config.js` и разрешите
-origin витрины в настройках Django.
+`CORS_ALLOWED_ORIGINS` в `.env` Django. В опубликованной версии по умолчанию
+витрина обращается к своему домену. Если Django опубликован отдельно, укажите
+его HTTPS-origin в `PUBLISHED_API_ORIGIN` в `js/config.js`. Для GitHub Pages
+добавьте `https://fr3mann.github.io` в `CORS_ALLOWED_ORIGINS` Django.
 
 Афиша загружается через `GET /api/shows/`. Ответ `{"shows":[]}` даёт пустую афишу.
 При недоступном API приложение показывает встроенный снимок расписания.

@@ -64,5 +64,6 @@ export function uniqueCast(cast) {
   }
   return Array.from(members, ([key, { name, roles, photo }]) => ({
     name, role: Array.from(roles).join(' / '), photo: photo || castPortraits.get(key),
+    uploadedPhoto: Boolean(photo),
   }));
 }

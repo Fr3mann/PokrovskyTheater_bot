@@ -43,6 +43,7 @@ export function ticketStatus(session, ticketUrl) {
   if (!session) return 'Даты уточняются';
   if (session.status === 'sold_out') return 'Билеты распроданы';
   if (session.demo) return 'Демо · продажи нет';
+  if (session.ticketMode === 'box_office') return 'Уточнить билеты в кассе';
   if (session.status === 'unavailable') return 'Билеты недоступны';
   if (ticketUrl) return 'Билеты онлайн';
   return 'Ссылка на билеты не указана';

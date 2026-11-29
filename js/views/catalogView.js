@@ -1,5 +1,5 @@
 import { monthKey } from '../models/schedule.js?v=2';
-import { escapeHtml, fitShowTitles, isImportant, monthCaption, sessionDate, showFacts, ticketStatus } from './showPresentation.js?v=10';
+import { escapeHtml, fitShowTitles, isImportant, monthCaption, sessionDate, showFacts, ticketStatus } from './showPresentation.js?v=11';
 
 const SEARCH_THRESHOLD = 12;
 const SPOTLIGHT_INTERVAL = 4000;
@@ -535,7 +535,7 @@ export class CatalogView {
       ? sessions.length > 0 && sessions.every((session) => session.status === 'sold_out')
       : next?.status === 'sold_out';
     const status = soldOut || next?.demo ? ticketStatus(next) : '';
-    const badge = show.badgeText ?? (premiere ? 'Премьера' : '');
+    const badge = show.badgeText?.trim() || (premiere ? 'Премьера' : '');
     const fallback = show.imageFallback ? ` data-image-fallback="${escapeHtml(show.imageFallback)}"` : '';
 
     return `
@@ -549,6 +549,7 @@ export class CatalogView {
               ${badge ? `<span class="premiere">${escapeHtml(badge)}</span>` : ''}
               <span class="show-title" data-fit-title><span>${escapeHtml(show.title)}</span></span>
               <span class="show-meta">${escapeHtml(showFacts(show))}</span>
+              ${large && show.shortHook ? `<span class="card-hook">${escapeHtml(show.shortHook)}</span>` : ''}
               <span class="card-schedule">
                 ${date ? `<span class="card-date">
                   <span>${escapeHtml(date)}</span>${times.length ? `<span>${escapeHtml(times.join(' · '))}</span>` : ''}
