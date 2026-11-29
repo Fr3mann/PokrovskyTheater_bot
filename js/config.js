@@ -2,7 +2,7 @@
  * Конфигурация приложения «Покровка.Театр» Mini App.
  */
 // Для отдельного Django-сервера укажите его HTTPS-origin без завершающего слеша.
-const API_ORIGIN = '';
+const API_ORIGIN = 'https://replies-athens-gsm-maryland.trycloudflare.com';
 const localHost = globalThis.location?.hostname;
 const localApiOrigin = localHost === 'localhost' || localHost === '127.0.0.1'
   ? `http://${localHost}:8000` : '';
