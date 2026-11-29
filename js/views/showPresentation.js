@@ -17,7 +17,10 @@ export function fitShowTitles(container) {
   for (const { line, span, available, natural } of limits) {
     if (available < 2 || !natural) continue;
     const scale = Math.min(1, (available - 1) / natural);
-    if (scale < .84 && /\S\s+\S/.test(span.textContent)) {
+    const wrap = line.dataset.fitTitle === 'wrap'
+      ? scale < 1
+      : scale < .84 && /\S\s+\S/.test(span.textContent);
+    if (wrap) {
       line.dataset.titleWrap = '';
       wrapped.push({ line, span, available });
     } else {
@@ -43,6 +46,7 @@ export function ticketStatus(session, ticketUrl) {
   if (!session) return 'Даты уточняются';
   if (session.status === 'sold_out') return 'Билеты распроданы';
   if (session.demo) return 'Демо · продажи нет';
+  if (session.ticketMode === 'box_office') return 'Уточнить билеты в кассе';
   if (session.status === 'unavailable') return 'Билеты недоступны';
   if (ticketUrl) return 'Билеты онлайн';
   return 'Ссылка на билеты не указана';

@@ -1,4 +1,4 @@
-import { CONFIG } from '../config.js?v=4';
+import { CONFIG } from '../config.js?v=6';
 import { sessionDayKey } from '../models/schedule.js?v=3';
 
 /**
@@ -29,6 +29,7 @@ export class AppViewModel {
       catalogDay: null,
       activeMonth: 'all',
       activeDay: null,
+      activeHideSoldOut: false,
       toastMessage: null,
     };
   }
@@ -71,9 +72,10 @@ export class AppViewModel {
       ? this.model.getShowById(this.state.activeShowId)
       : null;
 
+    const allShowSessions = activeShow ? this.model.getVisibleSessions(activeShow) : [];
     const activeShowSessions = activeShow
       ? this.model.getVisibleSessions(activeShow, {
-          hideSoldOut: this.state.hideSoldOut,
+          hideSoldOut: this.state.activeHideSoldOut,
           month: this.state.activeMonth,
           day: this.state.activeDay,
         })
@@ -87,9 +89,10 @@ export class AppViewModel {
       calendarDays,
       activeShow,
       activeShowSessions,
-      activeShowMonths: activeShow
-        ? [...new Set(this.model.getVisibleSessions(activeShow, { hideSoldOut: this.state.hideSoldOut }).map((session) => session.month))]
-        : [],
+      nextShowSession: allShowSessions[0],
+      activeShowMonths: [...new Set(allShowSessions
+        .filter((session) => !this.state.activeHideSoldOut || session.status !== 'sold_out')
+        .map((session) => session.month))],
       getCardSessions: (show) =>
         this.model.getVisibleSessions(show, {
           hideSoldOut: this.state.hideSoldOut,
@@ -172,6 +175,7 @@ export class AppViewModel {
     this.state.activeShowEntryPoint = entryPoint;
     this.state.activeMonth = month;
     this.state.activeDay = entryPoint === 'catalog' ? this.state.catalogDay : null;
+    this.state.activeHideSoldOut = this.state.hideSoldOut;
     this.tg.setBackButtonVisible(true);
     this.analytics.track('view_show', {
       show_id: show.id,
@@ -195,6 +199,14 @@ export class AppViewModel {
     this.tg.haptic('light');
     this.state.activeMonth = month;
     this.state.activeDay = null;
+    this._notify();
+  }
+
+  resetScheduleFilters() {
+    this.tg.haptic('light');
+    this.state.activeMonth = 'all';
+    this.state.activeDay = null;
+    this.state.activeHideSoldOut = false;
     this._notify();
   }
 

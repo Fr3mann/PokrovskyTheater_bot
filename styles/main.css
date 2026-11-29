@@ -59,10 +59,14 @@ img { display: block; width: 100%; }
 
 
 .catalog-header {
+  --catalog-control-size: .9375rem;
+  --catalog-control-radius: 10px;
   position: sticky;
   top: 0;
   z-index: 3;
-  padding: var(--top) var(--gutter) 6px;
+  padding: calc(var(--top) + 8px) var(--gutter) 16px;
+  display: grid;
+  gap: 8px;
   background: var(--catalog-header-color);
 }
 .catalog-header::before {
@@ -79,11 +83,12 @@ html:has(.catalog-header:not([hidden])) {
 }
 body:has(.catalog-header:not([hidden])) { background: transparent; }
 .catalog-brand {
-  min-height: 58px;
+  min-height: 36px;
+  margin-bottom: 8px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 16px;
 }
 
 .detail-back-tucked:not(:focus-visible) {
@@ -135,30 +140,23 @@ body:has(.catalog-header:not([hidden])) { background: transparent; }
 
 .logo { width: 110px; height: auto; }
 .catalog-view { padding: 0 var(--gutter) calc(8px + var(--bottom)); }
-.catalog-header h1 { font-size: clamp(17px, 5.1vw, 23px); line-height: 1.15; }
+.catalog-brand .logo { width: clamp(88px, 24vw, 110px); flex: 0 0 auto; }
+.catalog-header h1 { font-size: clamp(14px, 4.1vw, 20px); line-height: 1.3; text-transform: uppercase; }
 
-.catalog-dates { display: flex; justify-content: center; margin: 4px 0 10px; }
-.catalog-month-label {
-  display: grid;
-  place-items: center;
-  min-height: 25px;
-  text-align: center;
-  font: 400 clamp(.76rem, 3.6vw, .95rem)/1.35 Onder, Cygre, sans-serif;
-  color: var(--paper);
-}
 .calendar-trigger {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   min-height: 44px;
-  min-width: 152px;
-  padding: 0 14px 6px;
-  border: 1px solid var(--accent);
-  border-radius: 8px;
-  background: radial-gradient(ellipse at 100% 0%, var(--accent), var(--ink) 78%);
+  width: 100%;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--catalog-control-radius);
+  background: var(--ink);
   color: var(--paper);
-  font-size: .84rem;
-  line-height: 1.2;
+  font-size: var(--catalog-control-size);
+  font-weight: 600;
+  line-height: 1.35;
   text-align: center;
 }
 .calendar-trigger:is(:hover, :active) { border-color: var(--paper); }
@@ -266,14 +264,13 @@ body:has(.calendar-dialog[open]) { overflow: hidden; }
 .calendar-legend i { width: 5px; aspect-ratio: 1; border-radius: 50%; background: var(--calendar-day-fill); }
 .calendar-clear { min-height: 44px; padding: 0 6px; border: 0; background: transparent; font-size: .85rem; text-decoration: underline; text-underline-offset: 3px; }
 
-.catalog-controls { margin-bottom: 6px; }
 .stage-tabs {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 2px;
   padding: 3px;
   background: var(--stage-tab-track);
-  border-radius: 12px;
+  border-radius: var(--catalog-control-radius);
 }
 .stage-tabs button {
   display: grid;
@@ -281,15 +278,16 @@ body:has(.calendar-dialog[open]) { overflow: hidden; }
   position: relative;
   isolation: isolate;
   min-height: 44px;
-  padding: 3px 4px 9px;
+  padding: 6px 4px;
   border: 0;
-  border-radius: 9px;
+  border-radius: calc(var(--catalog-control-radius) - 3px);
   background: transparent;
   color: var(--muted);
-  font-size: .85rem;
-  line-height: 1.2;
+  font-size: var(--catalog-control-size);
+  font-weight: 600;
+  line-height: 1.35;
 }
-.stage-tabs button[aria-pressed="true"] { color: var(--ink); font-weight: 600; }
+.stage-tabs button[aria-pressed="true"] { color: var(--ink); }
 .stage-tabs button[aria-pressed="true"]::before {
   content: "";
   position: absolute;
@@ -345,12 +343,13 @@ body:has(.calendar-dialog[open]) { overflow: hidden; }
   scroll-snap-type: x mandatory;
   scrollbar-width: none;
 }
+.spotlight-slides.spotlight-dragging { scroll-snap-type: none; user-select: none; }
 .spotlight-slides::-webkit-scrollbar { display: none; }
 @media (prefers-reduced-motion: no-preference) {
   .spotlight-slides { scroll-behavior: smooth; }
 }
-.show-card-spotlight { min-width: 0; scroll-snap-align: start; scroll-snap-stop: always; }
-.show-card-large h2, .show-card-large .show-card-button { height: 100%; }
+.show-card-spotlight { display: grid; min-width: 0; scroll-snap-align: start; scroll-snap-stop: always; }
+.show-card-spotlight h2 { display: grid; min-width: 0; }
 .show-card-large .show-card-button:focus-visible { outline-offset: -4px; }
 .spotlight-controls {
   position: relative;
@@ -365,9 +364,9 @@ body:has(.calendar-dialog[open]) { overflow: hidden; }
 .spotlight-controls button {
   position: relative;
   display: grid;
-  flex: 0 0 36px;
+  flex: 0 0 44px;
   place-items: center;
-  width: 36px;
+  width: 44px;
   height: 44px;
   padding: 0;
   border: 0;
@@ -418,7 +417,8 @@ body:has(.calendar-dialog[open]) { overflow: hidden; }
 .card-poster { width: 100%; }
 .show-card-large .show-card-button {
   display: grid;
-  grid-template: auto 1fr / minmax(0, 1fr);
+  grid-template: auto auto / minmax(0, 1fr);
+  align-content: start;
 }
 .show-card-large .card-poster {
   position: relative;
@@ -430,7 +430,18 @@ body:has(.calendar-dialog[open]) { overflow: hidden; }
 .card-poster img { object-position: center 42%; }
 .card-copy { position: relative; display: block; padding: 13px 14px 14px; }
 .show-meta { display: block; margin-top: 4px; color: var(--muted); font-size: .82rem; font-weight: 400; }
-.show-title, .detail-title { display: block; font-weight: 400; }
+.card-hook {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  margin-top: 8px;
+  font-size: .85rem;
+  font-weight: 400;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.show-title, .detail-title { display: block; font-weight: 400; text-transform: uppercase; }
 [data-fit-title] {
   min-width: 0;
   white-space: nowrap;
@@ -456,10 +467,25 @@ body:has(.calendar-dialog[open]) { overflow: hidden; }
 .show-title {
   font: 400 clamp(.875rem, 3.65vw, 1.125rem)/1.27 Onder, Cygre, sans-serif;
 }
-.show-card-large .show-title { font-size: clamp(1.15rem, 5.25vw, 1.65rem); }
-.show-card-large .card-copy { padding: 16px 15px 17px; }
-.card-copy .premiere { margin-bottom: 5px; }
-.premiere { display: block; color: var(--paper); font-size: .72rem; letter-spacing: .07em; text-transform: uppercase; }
+.show-card-large .show-title {
+  font-size: clamp(.95rem, 4.1vw, 1.35rem);
+}
+.show-card-large .show-title > span {
+  line-height: 1.32;
+  padding-block: .24em .1em;
+}
+.show-card-large .card-copy { padding: 14px 15px 16px; }
+.card-copy .premiere {
+  margin-bottom: 5px;
+  color: var(--muted);
+  font-size: .75rem;
+  font-weight: 600;
+  letter-spacing: normal;
+  line-height: 1.3;
+  text-transform: none;
+}
+.card-schedule .show-meta { margin: 0; }
+.premiere { display: block; color: var(--paper); font-size: .72rem; font-weight: 600; }
 
 .card-schedule {
   display: flex;
@@ -539,7 +565,11 @@ body:has(.calendar-dialog[open]) { overflow: hidden; }
 }
 .detail-poster img { object-position: 50% 38%; }
 .empty-state { border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
-.empty-state h2 { font-size: 1.1rem; margin-bottom: 12px; }
+.empty-state h2 {
+  font: 600 1.25rem/1.4 Cygre, system-ui, sans-serif;
+  margin-bottom: 16px;
+  text-wrap: balance;
+}
 .app-message { padding: 16px 0; color: var(--muted); }
 
 .detail-hero {
@@ -586,7 +616,7 @@ body:has(.calendar-dialog[open]) { overflow: hidden; }
 }
 .detail-hero-portrait .detail-poster img { width: 100%; object-fit: cover; object-position: 52% top; }
 .detail-hero-portrait .detail-copy { padding-top: 0; }
-.detail-hero-portrait .premiere { font-size: .69rem; text-transform: uppercase; letter-spacing: .12em; }
+.detail-hero-portrait .premiere { font-size: .75rem; }
 .detail-hero-portrait .detail-title {
   font: 400 clamp(26px, 8vw, 44px)/1.28 Onder, Cygre, sans-serif;
   text-transform: uppercase;
@@ -888,18 +918,17 @@ body.ticket-is-open { overflow: hidden; }
   .opening-splash { display: none; }
 }
 
-.catalog-search { margin-bottom: 10px; }
 .catalog-search input {
   appearance: none;
   display: block;
   width: 100%;
   min-height: 44px;
-  padding: 8px 12px;
+  padding: 7px 12px 9px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--catalog-control-radius);
   background: var(--ink);
   color: var(--paper);
-  font: inherit;
+  font: 400 max(16px, var(--catalog-control-size))/1.35 Cygre, system-ui, sans-serif;
 }
 .catalog-search input::placeholder { color: var(--muted); }
 .catalog-search input:focus-visible { outline: 2px solid var(--paper); outline-offset: 2px; }
@@ -916,7 +945,11 @@ body.ticket-is-open { overflow: hidden; }
 }
 
 .detail-hero .detail-title { font-family: Onder, Cygre, sans-serif; font-weight: 400; text-wrap: balance; }
-.detail-hero:not(.detail-hero-portrait) .detail-title { font-size: clamp(25px, 7.4vw, 41px); line-height: 1.28; }
+.detail-hero:not(.detail-hero-portrait) .detail-title {
+  font: 400 clamp(19px, 5.6vw, 32px)/1.3 Onder, Cygre, sans-serif;
+  text-transform: uppercase;
+}
+.detail-hero:not(.detail-hero-portrait) .detail-title > span { line-height: 1.25; }
 .detail-opening { position: relative; isolation: isolate; }
 .detail-hero-art {
   position: absolute;
@@ -994,6 +1027,7 @@ body.ticket-is-open { overflow: hidden; }
 .detail-schedule .session-row { background: #222222e8; border-color: transparent; }
 .detail-schedule .session-row:focus-within { border-color: var(--stage-accent); }
 .schedule-filters button { border-color: var(--program-rule); }
+.schedule-reset { margin-top: 10px; }
 .schedule-filters button[aria-pressed="true"] {
   background: var(--stage-accent);
   border-color: var(--stage-accent);
@@ -1209,10 +1243,13 @@ body.ticket-is-open { overflow: hidden; }
   scroll-snap-align: start;
   padding: 0 0 8px;
   line-height: 1.3;
+  overflow-wrap: anywhere;
 }
 .cast-photo {
   position: relative; display: grid; place-items: center;
   aspect-ratio: 3 / 4; margin-bottom: 6px;
+  border-radius: 3px;
+  overflow: hidden;
 }
 .cast-photo::before {
   content: "";
@@ -1225,6 +1262,7 @@ body.ticket-is-open { overflow: hidden; }
 .cast-list .cast-photo span { position: relative; font: 400 28px Cygre, sans-serif; color: var(--paper); }
 .cast-photo:has(img) span { visibility: hidden; }
 .cast-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; object-position: center bottom; }
+.cast-photo .cast-photo-uploaded { object-fit: cover; object-position: center 30%; }
 .team-disclosure { margin-top: 24px; border-radius: 12px; padding-inline: 14px; background: #fbf6f00a; }
 .team-disclosure summary {
   list-style: none; cursor: pointer; padding: 16px 0;

@@ -1,11 +1,11 @@
 import { TelegramService } from './services/telegramService.js?v=8';
-import { AnalyticsService } from './services/analyticsService.js?v=8';
-import { RepertoireService } from './services/repertoireService.js?v=13';
+import { AnalyticsService } from './services/analyticsService.js?v=10';
+import { RepertoireService } from './services/repertoireService.js?v=15';
 import { RepertoireModel } from './models/repertoireModel.js?v=7';
 import { makeStressRepertoire } from './models/stressRepertoire.js?v=4';
-import { AppViewModel } from './viewmodels/appViewModel.js?v=13';
-import { CatalogView } from './views/catalogView.js?v=41';
-import { DetailView } from './views/detailView.js?v=35';
+import { AppViewModel } from './viewmodels/appViewModel.js?v=15';
+import { CatalogView } from './views/catalogView.js?v=47';
+import { DetailView } from './views/detailView.js?v=37';
 
 async function bootstrap() {
   // 1. Services

@@ -1,4 +1,4 @@
-import { CONFIG } from '../config.js?v=3';
+import { CONFIG } from '../config.js?v=6';
 
 /**
  * События визита и формирование UTM-ссылок для «Мосбилета».

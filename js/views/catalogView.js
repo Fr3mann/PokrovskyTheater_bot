@@ -1,9 +1,8 @@
 import { monthKey } from '../models/schedule.js?v=2';
-import { escapeHtml, fitShowTitles, isImportant, monthCaption, sessionDate, showFacts, ticketStatus } from './showPresentation.js?v=10';
+import { escapeHtml, fitShowTitles, isImportant, monthCaption, sessionDate, showFacts, ticketStatus } from './showPresentation.js?v=12';
 
 const SEARCH_THRESHOLD = 12;
 const SPOTLIGHT_INTERVAL = 4000;
-const SPOTLIGHT_SWIPE_DISTANCE = 32;
 // The 36-frame curtain plays at 10 fps. Reveal the controls 0.6s before it ends.
 const CURTAIN_REVEAL_DELAY = 3000;
 const CURTAIN_PULL_DISTANCE = 120;
@@ -48,7 +47,6 @@ export class CatalogView {
     this.searchWrap = document.getElementById('catalog-search');
     this.searchInput = document.getElementById('show-search');
     this.searchAllMonthsBtn = document.getElementById('btn-search-all-months');
-    this.monthLabel = document.getElementById('catalog-month-label');
     this.filterKey = null;
     this.calendarBtn = document.getElementById('open-calendar');
     this.calendarCaption = document.getElementById('calendar-caption');
@@ -58,38 +56,57 @@ export class CatalogView {
     this.calendarPrev = document.getElementById('calendar-prev');
     this.calendarNext = document.getElementById('calendar-next');
     this.spotlightIndex = 0;
-    this.monthFrame = null;
     this.stageBtns = document.querySelectorAll('[data-stage]');
     this.bindEvents();
     this.bindFinale();
   }
 
   bindEvents() {
-    window.addEventListener('scroll', () => this.queueVisibleMonth(), { passive: true });
     this.spotlightTrack.addEventListener('scroll', () => this.syncSpotlight(), { passive: true });
     this.spotlightTrack.addEventListener('dragstart', (event) => event.preventDefault());
-    this.spotlightTrack.addEventListener('pointerdown', (event) => {
+    const track = this.spotlightTrack;
+    track.addEventListener('pointerdown', (event) => {
       if (!event.isPrimary || event.button !== 0) return;
       this.skipSpotlightClick = false;
+      if (this.spotlightControls.children.length < 2) return;
       this.spotlightPointer = {
         id: event.pointerId,
         x: event.clientX,
         y: event.clientY,
         index: this.spotlightIndex,
-        onPoster: Boolean(event.target.closest('.card-poster')),
+        direction: null,
       };
       this.scheduleSpotlight();
     });
+    window.addEventListener('pointermove', (event) => {
+      const gesture = this.spotlightPointer;
+      if (event.pointerId !== gesture?.id) return;
+      const dx = event.clientX - gesture.x;
+      const dy = event.clientY - gesture.y;
+      if (!gesture.direction && Math.max(Math.abs(dx), Math.abs(dy)) >= 8) {
+        gesture.direction = Math.abs(dx) > Math.abs(dy) ? 'horizontal' : 'vertical';
+        if (gesture.direction === 'horizontal') track.classList.add('spotlight-dragging');
+      }
+      if (gesture.direction !== 'horizontal') return;
+      const origin = track.children[gesture.index].offsetLeft;
+      const distance = Math.max(-track.clientWidth, Math.min(track.clientWidth, dx));
+      track.scrollTo({ left: origin - distance, behavior: 'instant' });
+    }, { passive: true });
     const finishGesture = (event) => {
       const gesture = this.spotlightPointer;
       if (event.pointerId !== gesture?.id) return;
       this.spotlightPointer = null;
+      track.classList.remove('spotlight-dragging');
       const dx = event.clientX - gesture.x;
       const dy = event.clientY - gesture.y;
-      if (event.type === 'pointerup' && gesture.onPoster
-        && Math.abs(dx) >= SPOTLIGHT_SWIPE_DISTANCE && Math.abs(dx) > Math.abs(dy) * 1.15) {
+      const horizontal = gesture.direction === 'horizontal'
+        || (!gesture.direction && Math.abs(dx) >= 8 && Math.abs(dx) > Math.abs(dy));
+      if (horizontal) {
         this.skipSpotlightClick = true;
-        this.moveSpotlight(gesture.index - Math.sign(dx));
+        const threshold = Math.min(28, track.clientWidth * 0.075);
+        const step = event.type === 'pointerup' && Math.abs(dx) >= threshold ? -Math.sign(dx) : 0;
+        const index = Math.max(0, Math.min(track.children.length - 1, gesture.index + step));
+        this.moveSpotlight(index);
       }
       this.scheduleSpotlight();
     };
@@ -189,7 +206,6 @@ export class CatalogView {
         fitShowTitles(this.viewEl);
         this.moveSpotlight(this.spotlightIndex, 'instant');
         this.scheduleSpotlight();
-        this.queueVisibleMonth();
       }
       return;
     }
@@ -223,19 +239,18 @@ export class CatalogView {
     }
 
     const months = [...groups.keys()].filter(Boolean).sort();
-    this.includeMonthYear = new Set(months.map((month) => monthCaption(month))).size < months.length;
     const entries = [...months, ''].flatMap((month) => groups.get(month) || []);
     const selectedDay = Boolean(snapshot.catalogDay);
     const listEntries = selectedDay ? entries : entries.filter(({ show }) => !isImportant(show));
+    listEntries.sort((first, second) =>
+      (first.sessions[0]?.timestamp ?? Infinity) - (second.sessions[0]?.timestamp ?? Infinity));
     this.listEl.innerHTML = listEntries.map(({ show, sessions, month }) =>
       this.renderCard(show, sessions, selectedDay, month)).join('');
     this.hasShows = entries.length > 0;
     this.renderSpotlight(selectedDay ? [] : entries);
 
-    this.monthLabel.hidden = !months.length;
     fitShowTitles(this.viewEl);
     if (resetScroll) window.scrollTo({ top: 0, behavior: 'instant' });
-    this.updateVisibleMonth();
   }
 
   renderSpotlight(entries) {
@@ -249,6 +264,7 @@ export class CatalogView {
       this.renderCard(show, sessions, false, month, index));
     // The duplicate lets the final slide travel forward into the first.
     if (slides.length > 1) slides.push(slides[0]);
+    this.spotlightTrack.classList.remove('spotlight-dragging');
     this.spotlightTrack.innerHTML = slides.join('');
     if (selected.length > 1) this.spotlightTrack.lastElementChild.setAttribute('aria-hidden', 'true');
     this.spotlightControls.innerHTML = selected.map(({ show }, index) =>
@@ -280,6 +296,7 @@ export class CatalogView {
   }
 
   syncSpotlight() {
+    if (this.spotlightTrack.classList.contains('spotlight-dragging')) return;
     const { clientWidth, scrollLeft } = this.spotlightTrack;
     const count = this.spotlightControls.children.length;
     if (!clientWidth || !count || this.viewEl.hidden) return;
@@ -291,7 +308,6 @@ export class CatalogView {
     if (index === this.spotlightIndex) return;
     this.spotlightIndex = index;
     this.updateSpotlight();
-    this.queueVisibleMonth();
   }
 
   updateSpotlight() {
@@ -463,25 +479,6 @@ export class CatalogView {
     });
   }
 
-  queueVisibleMonth() {
-    if (this.monthFrame !== null || this.viewEl.hidden) return;
-    this.monthFrame = requestAnimationFrame(() => {
-      this.monthFrame = null;
-      this.updateVisibleMonth();
-    });
-  }
-
-  updateVisibleMonth() {
-    if (this.viewEl.hidden || this.monthLabel.hidden) return;
-    const edge = this.headerEl.getBoundingClientRect().bottom;
-    const card = !this.spotlightEl.hidden && this.spotlightEl.getBoundingClientRect().bottom > edge
-      ? this.spotlightTrack.children[this.spotlightIndex]
-      : Array.from(this.listEl.children).find((item) => item.getBoundingClientRect().bottom > edge)
-        || this.listEl.lastElementChild;
-    const label = monthCaption(card?.dataset.showMonth ?? '', this.includeMonthYear) || '';
-    if (this.monthLabel.textContent !== label) this.monthLabel.textContent = label;
-  }
-
   resetCalendarDate() {
     this.vm.setCatalogMonth('all');
     this.closeCalendar();
@@ -535,7 +532,11 @@ export class CatalogView {
       ? sessions.length > 0 && sessions.every((session) => session.status === 'sold_out')
       : next?.status === 'sold_out';
     const status = soldOut || next?.demo ? ticketStatus(next) : '';
-    const badge = show.badgeText ?? (premiere ? 'Премьера' : '');
+    const badgeText = show.badgeText?.trim() || (premiere ? 'Премьера' : '');
+    const badge = /^[А-ЯЁ\s-]+$/u.test(badgeText) && /[А-ЯЁ]{4}/u.test(badgeText)
+      ? badgeText[0] + badgeText.slice(1).toLocaleLowerCase('ru')
+      : badgeText;
+    const facts = showFacts(show);
     const fallback = show.imageFallback ? ` data-image-fallback="${escapeHtml(show.imageFallback)}"` : '';
 
     return `
@@ -547,14 +548,15 @@ export class CatalogView {
             </span>` : large ? '<span class="poster card-poster" aria-hidden="true"></span>' : ''}
             <span class="card-copy">
               ${badge ? `<span class="premiere">${escapeHtml(badge)}</span>` : ''}
-              <span class="show-title" data-fit-title><span>${escapeHtml(show.title)}</span></span>
-              <span class="show-meta">${escapeHtml(showFacts(show))}</span>
+              <span class="show-title" data-fit-title="${large ? 'wrap' : ''}"><span>${escapeHtml(show.title)}</span></span>
               <span class="card-schedule">
                 ${date ? `<span class="card-date">
-                  <span>${escapeHtml(date)}</span>${times.length ? `<span>${escapeHtml(times.join(' · '))}</span>` : ''}
+                  <span>${escapeHtml(date)}</span>${times.length ? `<span class="card-time">${escapeHtml(times.join(' · '))}</span>` : ''}
                 </span>` : ''}
+                ${facts ? `<span class="show-meta">${escapeHtml(facts)}</span>` : ''}
                 ${status ? `<span class="card-ticket-state">${status}</span>` : ''}
               </span>
+              ${large && show.shortHook ? `<span class="card-hook">${escapeHtml(show.shortHook)}</span>` : ''}
             </span>
           </button>
         </h2>
