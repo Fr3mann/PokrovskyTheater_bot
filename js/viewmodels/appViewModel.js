@@ -143,7 +143,7 @@ export class AppViewModel {
 
     this.tg.haptic('medium');
     const finalUrl = this.analytics.buildMosbiletUrl(session.ticketUrl, show.id, session.id);
-    this.analytics.track('click_buy_ticket', {
+    this.analytics.track('click_buy', {
       show_id: show.id,
       session_id: session.id,
       entry_point: this.state.activeShowEntryPoint,

@@ -13,7 +13,7 @@ async function bootstrap() {
   const repertoireService = new RepertoireService();
   const { slug, campaign } = telegramService.getStartParam();
   analyticsService.setCampaign(campaign);
-  analyticsService.track('app_open', { entry_point: slug ? 'deeplink' : 'unknown' });
+  analyticsService.track('open_app', { entry_point: slug ? 'deeplink' : 'unknown' });
 
   // 2. Model
   const shows = await repertoireService.loadShows();

@@ -40,21 +40,41 @@ export class AnalyticsService {
       entry_point,
     };
 
-    if (CONFIG.ANALYTICS_URL) {
-      // Событие отправляется параллельно с переходом к билетам.
-      void fetch(CONFIG.ANALYTICS_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(entry),
-        keepalive: true,
-      }).catch(() => {});
-    }
-
     // Отправка в Яндекс.Метрику сработает только если явно задан тестовый/боевой METRIKA_ID
     if (CONFIG.METRIKA_ID && typeof window.ym === 'function') {
       try {
         window.ym(CONFIG.METRIKA_ID, 'reachGoal', event, entry);
       } catch (_) {}
+    }
+
+    const initData = window.Telegram?.WebApp?.initData;
+    if (CONFIG.ANALYTICS_URL && initData) {
+      const body = JSON.stringify({
+        type: event,
+        show_id,
+        session_id,
+        campaign: this.campaignOverride || null,
+        initData,
+      });
+      let sent = false;
+
+      if (typeof navigator.sendBeacon === 'function') {
+        try {
+          sent = navigator.sendBeacon(
+            CONFIG.ANALYTICS_URL,
+            new Blob([body], { type: 'text/plain;charset=UTF-8' }),
+          );
+        } catch (_) {}
+      }
+
+      if (!sent) {
+        fetch(CONFIG.ANALYTICS_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain' },
+          body,
+          keepalive: true,
+        }).catch(() => {});
+      }
     }
   }
 }
