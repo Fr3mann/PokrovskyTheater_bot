@@ -1,3 +1,5 @@
+import { MONTH_NAMES_RU } from '../models/repertoireModel.js';
+
 /**
  * View каталога: отвечает только за рендер фильтров и списка спектаклей
  * и передачу событий пользователя в ViewModel.
@@ -10,11 +12,11 @@ export class CatalogView {
     this.listEl = document.getElementById('shows-list');
     this.emptyEl = document.getElementById('empty-state');
     this.countEl = document.getElementById('catalog-count');
+    this.periodEl = document.getElementById('catalog-period');
     this.pushkaBtn = document.getElementById('toggle-pushka');
     this.soldOutBtn = document.getElementById('toggle-soldout');
     this.resetBtn = document.getElementById('btn-reset-filters');
     this.stageBtns = document.querySelectorAll('.stage-btn');
-    this.ageBtns = document.querySelectorAll('.age-btn');
 
     this._bindEvents();
   }
@@ -22,9 +24,6 @@ export class CatalogView {
   _bindEvents() {
     this.stageBtns.forEach((btn) => {
       btn.addEventListener('click', () => this.vm.setStageFilter(btn.dataset.stage));
-    });
-    this.ageBtns.forEach((btn) => {
-      btn.addEventListener('click', () => this.vm.setAgeFilter(btn.dataset.age));
     });
     this.pushkaBtn.addEventListener('click', () => this.vm.togglePushkaOnly());
     this.soldOutBtn.addEventListener('click', () => this.vm.toggleHideSoldOut());
@@ -43,6 +42,7 @@ export class CatalogView {
     if (!isVisible) return;
 
     this._renderFilterStates(snapshot);
+    this._renderPeriod(snapshot.availableMonths || []);
 
     const shows = snapshot.filteredShows;
     const word = shows.length === 1 ? 'спектакль' : (shows.length >= 2 && shows.length <= 4 ? 'спектакля' : 'спектаклей');
@@ -58,18 +58,25 @@ export class CatalogView {
     this.listEl.innerHTML = shows.map((show) => this._renderCard(show, snapshot.getCardSessions(show))).join('');
   }
 
+  _renderPeriod(months) {
+    if (!this.periodEl) return;
+    if (!months.length) {
+      this.periodEl.textContent = '';
+      return;
+    }
+    const format = (m) => `${MONTH_NAMES_RU[m.month] || m.month}${m.year ? ` ${m.year}` : ''}`;
+    const first = months[0];
+    const last = months[months.length - 1];
+    this.periodEl.textContent = months.length === 1
+      ? format(first)
+      : `${format(first)} — ${format(last)}`;
+  }
+
   _renderFilterStates(snapshot) {
     this.stageBtns.forEach((btn) => {
       const active = btn.dataset.stage === snapshot.stageFilter;
       btn.className = 'stage-btn flex-1 text-xs font-medium py-1.5 px-2 rounded-lg transition-all ' + (
         active ? 'bg-cream text-black shadow-sm font-semibold' : 'text-zinc-400 hover:text-cream'
-      );
-    });
-
-    this.ageBtns.forEach((btn) => {
-      const active = btn.dataset.age === snapshot.ageFilter;
-      btn.className = 'age-btn text-xs font-medium py-1.5 px-3 rounded-full border transition-all ' + (
-        active ? 'bg-[#AD283C]/25 border-[#AD283C] text-cream' : 'bg-surface border-white/[0.08] text-zinc-400 hover:text-cream'
       );
     });
 
@@ -99,9 +106,11 @@ export class CatalogView {
           <img src="${show.image}" alt="${show.title}" loading="lazy" class="w-full h-full object-cover" />
           <div class="absolute inset-0 bg-gradient-to-t from-[#0E0E12] via-black/25 to-transparent"></div>
           <div class="absolute top-3 left-3 flex flex-wrap items-center gap-1.5 max-w-[78%]">
-            ${show.isPremiere
-              ? `<span class="premiere-badge text-[10px] font-semibold uppercase tracking-wider px-2.5 py-1 rounded-full text-white">${show.badgeText}</span>`
-              : `<span class="text-[10px] font-semibold uppercase tracking-wider px-2.5 py-1 rounded-full bg-black/70 backdrop-blur-md text-cream border border-white/15">${show.badgeText}</span>`
+            ${show.badgeText
+              ? (show.isPremiere
+                ? `<span class="premiere-badge text-[10px] font-semibold uppercase tracking-wider px-2.5 py-1 rounded-full text-white">${show.badgeText}</span>`
+                : `<span class="text-[10px] font-semibold uppercase tracking-wider px-2.5 py-1 rounded-full bg-black/70 backdrop-blur-md text-cream border border-white/15">${show.badgeText}</span>`)
+              : ''
             }
             ${show.pushkinCard
               ? `<span class="pushka-badge text-[10px] font-semibold px-2 py-0.5 rounded-full backdrop-blur-md">Пушкинская карта</span>`
@@ -109,10 +118,6 @@ export class CatalogView {
             }
           </div>
           <div class="absolute top-3 right-3 flex items-center gap-1.5">
-            ${show.rating
-              ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-black/75 backdrop-blur-md text-[#3CCC25] border border-[#3CCC25]/35">${show.rating}</span>`
-              : ''
-            }
             <span class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-black/70 backdrop-blur-md text-cream border border-white/15">${show.ageRating}</span>
           </div>
           <div class="absolute bottom-2.5 left-3 right-3 flex items-center justify-between gap-2 text-[11px] text-zinc-300">
@@ -120,7 +125,6 @@ export class CatalogView {
               <span class="w-1.5 h-1.5 rounded-full ${show.stage === 'main' ? 'bg-[#AD283C]' : 'bg-sky-400'}"></span>
               ${show.stageLabel}
             </span>
-            <span class="text-zinc-400">${show.duration}</span>
           </div>
         </div>
 

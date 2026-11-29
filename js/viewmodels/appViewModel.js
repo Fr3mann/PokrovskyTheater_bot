@@ -16,10 +16,9 @@ export class AppViewModel {
       activeShowId: null,
       activeShowEntryPoint: null,
       stageFilter: 'all',    // 'all' | 'main' | 'small'
-      ageFilter: 'all',      // 'all' | 'adult' | 'kids'
       pushkaOnly: false,
       hideSoldOut: false,
-      activeMonth: 'all',    // 'all' | 'dec' | 'jan'
+      activeMonth: 'all',    // 'all' или ключ месяца из данных API
       toastMessage: null,
     };
   }
@@ -40,7 +39,6 @@ export class AppViewModel {
   getSnapshot() {
     const filteredShows = this.model.filterShows({
       stage: this.state.stageFilter,
-      age: this.state.ageFilter,
       pushkaOnly: this.state.pushkaOnly,
       hideSoldOut: this.state.hideSoldOut,
     });
@@ -61,6 +59,7 @@ export class AppViewModel {
       filteredShows,
       activeShow,
       activeShowSessions,
+      availableMonths: this.model.getAvailableMonths(),
       getCardSessions: (show) =>
         this.model.getVisibleSessions(show, { hideSoldOut: this.state.hideSoldOut }).slice(0, 3),
       getTicketUrl: (showId, session) =>
@@ -73,12 +72,6 @@ export class AppViewModel {
   setStageFilter(stage) {
     this.tg.haptic('light');
     this.state.stageFilter = stage;
-    this._notify();
-  }
-
-  setAgeFilter(age) {
-    this.tg.haptic('light');
-    this.state.ageFilter = age;
     this._notify();
   }
 
@@ -97,7 +90,6 @@ export class AppViewModel {
   resetFilters() {
     this.tg.haptic('light');
     this.state.stageFilter = 'all';
-    this.state.ageFilter = 'all';
     this.state.pushkaOnly = false;
     this.state.hideSoldOut = false;
     this._notify();

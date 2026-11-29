@@ -55,12 +55,6 @@
           <button type="button" data-stage="small" class="stage-btn flex-1 text-xs font-medium py-1.5 px-2 rounded-lg transition-all">Малая</button>
         </div>
 
-        <div class="flex items-center gap-1.5" role="group" aria-label="Фильтр по возрасту">
-          <button type="button" data-age="all" class="age-btn text-xs font-medium py-1.5 px-3 rounded-full border transition-all">Все</button>
-          <button type="button" data-age="adult" class="age-btn text-xs font-medium py-1.5 px-3 rounded-full border transition-all">Взрослые</button>
-          <button type="button" data-age="kids" class="age-btn text-xs font-medium py-1.5 px-3 rounded-full border transition-all">Детские</button>
-        </div>
-
         <div class="flex items-center gap-2 pt-0.5">
           <button type="button" id="toggle-pushka" class="inline-flex items-center gap-1.5 text-[11px] font-medium py-1.5 px-3 rounded-full border transition-all whitespace-nowrap">
             <span>🏛</span> Пушкинская карта
@@ -90,13 +84,13 @@
     <main id="catalog-view" class="px-4 pt-4 flex-1 fade-in">
       <div class="flex items-center justify-between mb-3">
         <p id="catalog-count" class="text-xs text-zinc-400">Загрузка репертуара...</p>
-        <span class="text-[11px] text-zinc-500">Дек 2026 — Янв 2027</span>
+        <span id="catalog-period" class="text-[11px] text-zinc-500"></span>
       </div>
       <div id="shows-list" class="space-y-4"></div>
 
       <div id="empty-state" class="hidden text-center py-14 px-4 bg-surface rounded-2xl border border-white/[0.07] mt-2">
         <p class="text-sm font-medium text-cream">По выбранным фильтрам показов нет</p>
-        <p class="text-xs text-zinc-500 mt-1">Попробуйте изменить сцену, возраст или фильтр Пушкинской карты</p>
+        <p class="text-xs text-zinc-500 mt-1">Попробуйте изменить сцену или фильтр Пушкинской карты</p>
         <button type="button" id="btn-reset-filters" class="mt-4 text-xs font-semibold px-4 py-2 rounded-xl bg-[#AD283C] hover:bg-[#C22F45] text-white transition">
           Сбросить фильтры
         </button>
